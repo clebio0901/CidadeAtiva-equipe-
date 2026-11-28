@@ -1,16 +1,14 @@
 import { StrictMode, Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, Radio, TriangleAlert, Users } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, Radio, TriangleAlert } from 'lucide-react'
 import { activities, categories, priorities, statuses, type Activity, type Status } from './data'
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
-import Employees from './Employees'
 import './styles.css'
 
 const OccurrenceMap = lazy(() => import('./OccurrenceMap'))
 const storageKey = 'cidade-ativa-equipe/status/v1'
 const demoStatuses: Status[] = ['Pendente', 'Em andamento', 'Concluída']
-const employeesLink = { path: '/funcionarios', title: 'Funcionários', icon: Users }
 const navigation = [
   { path: '/', title: 'Visão geral', icon: LayoutDashboard },
   { path: '/atividades', title: 'Atividades', icon: ClipboardList },
@@ -184,12 +182,14 @@ function Login({ onLogin, notice }: { onLogin: (session: Session) => void; notic
       setBusy(false)
     }
   }}>
-    <h1>Cidade Ativa — Equipe</h1>
-    <p>Entre com sua conta de trabalho do Cidade Ativa.</p>
-    <label>E-mail<input type="email" name="email" autoComplete="username" required /></label>
+    <span className="brand-icon" aria-hidden="true"><MapPin size={23} /></span>
+    <h1>Acesso da equipe</h1>
+    <p>Use a conta de trabalho cadastrada pela Administração.</p>
+    <label>E-mail de trabalho<input type="email" name="email" autoComplete="username" required /></label>
     <label>Senha<input type="password" name="senha" autoComplete="current-password" required /></label>
     <button className="button lime" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
     {(error || notice) && <p role="status">{error || notice}</p>}
+    <small>Se você ainda não tem uma conta, fale com a Administração.</small>
   </form>
 }
 
@@ -198,14 +198,13 @@ function App() {
   const [saved, setSaved] = useState(loadStatuses)
   const [session, setSession] = useState<Session | null>(null)
   const token = session?.token ?? null
-  const showEmployees = !onlineMode || session?.role === 'ADMINISTRADOR'
-  const links = showEmployees ? [...navigation, employeesLink] : navigation
+  const isFieldWorker = session?.role === 'SERVIDOR'
   const [notice, setNotice] = useState('')
   const expire = useCallback(() => {
     setNotice('Sua sessão expirou. Entre novamente.')
     setSession(null)
   }, [])
-  const shared = useSharedOccurrences(token, expire)
+  const shared = useSharedOccurrences(isFieldWorker ? null : token, expire)
   useEffect(() => {
     function onNavigate() {
       setRoute(location.hash.slice(1) || '/')
@@ -232,11 +231,19 @@ function App() {
     }
   }
 
-  if (onlineMode && !token) return <main><Login onLogin={setSession} notice={notice} /></main>
+  if (onlineMode && !token) return <main className="access-page"><Login onLogin={setSession} notice={notice} /></main>
+
+  if (isFieldWorker) return <main className="access-page">
+    <section className="panel detail login-panel">
+      <span className="brand-icon" aria-hidden="true"><MapPin size={23} /></span>
+      <h1>Demandas da equipe</h1>
+      <p>Você entrou com sua conta de campo. As demandas ficarão disponíveis quando o acesso da sua equipe estiver habilitado.</p>
+      <button className="button lime" type="button" onClick={() => { setNotice(''); setSession(null) }}>Sair</button>
+    </section>
+  </main>
 
   let page
-  if (route === '/funcionarios' && showEmployees) page = <Employees token={token} onExpired={expire} />
-  else if (onlineMode && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
+  if (onlineMode && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
   else if (route === '/') page = <Dashboard items={items} />
   else if (route === '/atividades') page = <Activities items={items} />
   else if (route === '/mapa') page = <>
@@ -253,7 +260,7 @@ function App() {
       <a className="brand" href="#/"><span className="brand-icon"><MapPin size={23} /></span>
         <span>Cidade Ativa<small>Equipe de campo</small></span>
       </a>
-      <nav aria-label="Navegação principal" className={showEmployees ? 'nav-four' : undefined}>{links.map(({ path, title, icon: Icon }) => {
+      <nav aria-label="Navegação principal">{navigation.map(({ path, title, icon: Icon }) => {
         const active = route === path || (path === '/atividades' && !!selected)
         return <a key={path} href={'#' + path} className={active ? 'active' : undefined}
           aria-current={route === path ? 'page' : undefined}><Icon size={20} />{title}</a>

@@ -47,6 +47,6 @@ Na hospedagem do backend, acrescente o domínio da Equipe em `CORS_ALLOWED_ORIGI
 
 O frontend consulta `GET /api/ocorrencias` ao entrar, a cada 20 segundos enquanto a janela está visível e pelo botão Atualizar. Para salvar status, o backend precisa ter `PATCH /api/ocorrencias/{id}/status` aplicado e publicado. Essa rota atualiza somente o status, usa o banco existente e detecta mudanças concorrentes de status.
 
-## Cadastro de funcionários
+## Entrada da Equipe
 
-A seção Funcionários fica disponível em produção para Administradores. Ela lista contas com perfil Servidor e cadastra novas pela rota protegida `POST /api/usuarios/funcionarios`. A rota precisa ser publicada no mesmo backend do Administrador. O perfil Servidor identifica o funcionário de campo. O acesso de servidores às demandas operacionais depende de uma etapa de vínculo com a equipe e autorização no backend.
+Funcionários entram com e-mail e senha da conta cadastrada pela Administração. A tela da Equipe é exclusiva para entrada e consulta operacional. O perfil Servidor já pode se autenticar, mas só deverá receber demandas quando o backend disponibilizar acesso baseado no vínculo com a equipe. Gestores e Administradores mantêm o acesso operacional já previsto pela API.
