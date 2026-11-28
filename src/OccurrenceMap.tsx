@@ -8,7 +8,8 @@ import GoogleMap, { hasGoogleMaps } from './GoogleMap'
 const center: [number, number] = [-7.6703, -36.8828]
 const layers = {
   satellite: {
-    url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?blankTile=false',
+    maxNativeZoom: 18,
     attribution: 'Esri, Maxar, Earthstar Geographics e comunidade GIS',
   },
   streets: {
@@ -56,7 +57,7 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
     const instance = map.current
     if (!instance) return
     const config = layers[layer]
-    const tiles = L.tileLayer(config.url, { attribution: config.attribution, maxZoom: 19 })
+    const tiles = L.tileLayer(config.url, { ...config, maxZoom: 19 })
     let loadedTile = false
     tiles.on('loading', () => { loadedTile = false })
     tiles.on('tileload', () => { loadedTile = true })
