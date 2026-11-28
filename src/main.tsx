@@ -12,12 +12,12 @@ const demoStatuses: Status[] = ['Pendente', 'Em andamento', 'Concluída']
 const pendingStatuses: Status[] = ['Pendente', 'Em análise', 'Validada', 'Encaminhada']
 const demandFilters = [
   {
-    id: 'prioridade-alta', label: 'Prioridade alta', description: 'Abertas com prioridade alta ou urgente',
+    id: 'prioridade-alta', label: 'Prioridade alta', description: 'Abertas de prioridade alta ou urgente',
     icon: TriangleAlert, color: 'warm',
     matches: (item: Activity) => ['Urgente', 'Alta'].includes(item.priority) && !['Concluída', 'Cancelada'].includes(item.status),
   },
   {
-    id: 'pendentes', label: 'Pendentes', description: 'Ainda aguardam início do atendimento',
+    id: 'pendentes', label: 'Pendentes', description: 'Aguardam atendimento',
     icon: ClipboardList, color: 'neutral', matches: (item: Activity) => pendingStatuses.includes(item.status),
   },
   {
@@ -44,7 +44,9 @@ function DemandSummary({ items, filter }: { items: Activity[]; filter?: DemandFi
         aria-current={filter?.id === id ? 'true' : undefined}
         aria-label={label + ': ' + count + '. ' + description}>
         <span className={'metric-icon ' + color}><Icon size={20} aria-hidden="true" /></span>
-        <div><strong>{count}</strong><span className="metric-label">{label}</span><span>{description}</span></div>
+        <span className="metric-label">{label}</span>
+        <strong className="metric-value">{count}</strong>
+        <span className="metric-description">{description}</span>
         <ChevronRight className="metric-arrow" size={17} aria-hidden="true" />
       </a>
     })}

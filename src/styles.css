@@ -246,14 +246,26 @@ select option { background: #192138; color: #f3f5ff; }
 .map .leaflet-popup-tip { background: #192138; color: #f3f5ff; }
 .map .leaflet-popup-content a { color: #8cdcff; }
 
-.metric-link { min-height: 94px; transition: background-color .15s, border-color .15s; }
+.metric-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(32px, auto) auto 1fr;
+  grid-template-areas: "icon label arrow" "value value value" "description description description";
+  align-content: start; align-items: center; gap: 8px;
+  min-height: 134px; padding: 13px;
+  transition: background-color .15s, border-color .15s;
+}
 .metric-link:hover,
 .metric-link[aria-current] { background: #25365cba; border-color: #79d6ff8c; }
-.metric-link .metric-label { color: inherit; font-weight: 700; }
-.metric-arrow { color: #8cdcff; flex: none; margin-left: auto; }
+.metric-link .metric-icon { grid-area: icon; width: 32px; height: 32px; }
+.metric-link .metric-label { grid-area: label; font-size: .84rem; font-weight: 700; line-height: 1.2; }
+.metric-link .metric-value { grid-area: value; font-size: 1.9rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.metric-link .metric-description { grid-area: description; align-self: start; color: var(--muted); font-size: .75rem; line-height: 1.35; }
+.metric-arrow { grid-area: arrow; color: #8cdcff; }
 .demand-active-filter { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 @media (max-width: 540px) {
-  .metric-link { align-items: start; flex-wrap: wrap; gap: 8px; padding: 11px; }
-  .metric-link .metric-icon { width: 31px; height: 31px; }
-  .metric-link > div { order: 1; flex: 1 0 100%; }
+  .metric-link { gap: 6px; padding: 10px; }
+  .metric-link .metric-icon { width: 29px; height: 29px; }
+  .metric-link .metric-label { font-size: .78rem; }
+  .metric-link .metric-value { font-size: 1.65rem; }
 }
