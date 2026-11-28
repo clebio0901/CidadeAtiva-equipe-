@@ -9,9 +9,10 @@ import './styles.css'
 const OccurrenceMap = lazy(() => import('./OccurrenceMap'))
 const storageKey = 'cidade-ativa-equipe/status/v1'
 const demoStatuses: Status[] = ['Pendente', 'Em andamento', 'Concluída']
+const pendingStatuses: Status[] = ['Pendente', 'Em análise', 'Validada', 'Encaminhada']
 const navigation = [
   { path: '/', title: 'Visão geral', icon: LayoutDashboard },
-  { path: '/atividades', title: 'Atividades', icon: ClipboardList },
+  { path: '/atividades', title: 'Minhas demandas', icon: ClipboardList },
   { path: '/mapa', title: 'Mapa', icon: MapIcon },
 ]
 
@@ -51,10 +52,10 @@ function ActivityList({ items }: { items: Activity[] }) {
   })}</ul> : <p className="empty">Nenhuma ocorrência corresponde aos filtros.</p>
 }
 
-function Dashboard({ items }: { items: Activity[] }) {
+function Dashboard({ items, live }: { items: Activity[]; live: boolean }) {
   const metrics = [
     { label: 'Prioridade alta', value: items.filter(item => ['Urgente', 'Alta'].includes(item.priority) && !['Concluída', 'Cancelada'].includes(item.status)).length, icon: TriangleAlert, color: 'warm' },
-    { label: 'Pendentes', value: items.filter(item => ['Pendente', 'Em análise', 'Validada', 'Encaminhada'].includes(item.status)).length, icon: ClipboardList, color: 'neutral' },
+    { label: 'Pendentes', value: items.filter(item => pendingStatuses.includes(item.status)).length, icon: ClipboardList, color: 'neutral' },
     { label: 'Em andamento', value: items.filter(item => item.status === 'Em andamento').length, icon: Clock3, color: 'gold' },
     { label: 'Concluídas', value: items.filter(item => item.status === 'Concluída').length, icon: CheckCircle2, color: 'green' },
   ]
@@ -64,7 +65,7 @@ function Dashboard({ items }: { items: Activity[] }) {
         <p className="eyebrow"><Radio size={16} /> Operações urbanas</p>
         <h1>Painel da equipe</h1>
         <p>Acompanhe as ocorrências e organize o trabalho em campo.</p>
-        <a className="button lime" href="#/atividades">Minhas atividades <ArrowRight size={18} /></a>
+        <a className="button lime" href="#/atividades">Minhas demandas <ArrowRight size={18} /></a>
       </div>
       <span className="hero-art" aria-hidden="true"><MapPin strokeWidth={0.8} /></span>
     </section>
@@ -76,7 +77,7 @@ function Dashboard({ items }: { items: Activity[] }) {
     </section>
     <div className="dashboard-map-grid">
       <Suspense fallback={<p className="panel map-loading" role="status">Carregando mapa…</p>}>
-        <OccurrenceMap activities={items} compact live={onlineMode} />
+        <OccurrenceMap activities={items} compact live={live} />
       </Suspense>
       <section className="panel dashboard-priorities">
         <div className="panel-header">
@@ -89,20 +90,31 @@ function Dashboard({ items }: { items: Activity[] }) {
   </>
 }
 
-function Activities({ items }: { items: Activity[] }) {
+function Activities({ items, live }: { items: Activity[]; live: boolean }) {
   const [priority, setPriority] = useState('Todas')
   const [status, setStatus] = useState('Todos')
   const filtered = items.filter(item =>
     (priority === 'Todas' || item.priority === priority) && (status === 'Todos' || item.status === status))
   return <>
-    <header className="page-header"><h1>Minhas atividades</h1><p>Consulte as ocorrências e acompanhe o atendimento em campo.</p></header>
+    <header className="page-header"><h1>Minhas demandas</h1><p>Consulte o local e a prioridade antes de iniciar o atendimento.</p></header>
+    <section className="demand-summary" aria-label="Resumo das demandas">
+      <article className="metric"><span className="metric-icon warm"><TriangleAlert size={20} /></span>
+        <div><strong>{items.filter(item => ['Urgente', 'Alta'].includes(item.priority) && (pendingStatuses.includes(item.status) || item.status === 'Em andamento')).length}</strong><span>Alta prioridade</span></div>
+      </article>
+      <article className="metric"><span className="metric-icon neutral"><ClipboardList size={20} /></span>
+        <div><strong>{items.filter(item => pendingStatuses.includes(item.status)).length}</strong><span>Pendentes</span></div>
+      </article>
+      <article className="metric"><span className="metric-icon gold"><Clock3 size={20} /></span>
+        <div><strong>{items.filter(item => item.status === 'Em andamento').length}</strong><span>Em andamento</span></div>
+      </article>
+    </section>
     <section className="panel">
       <div className="filters">
         <label>Prioridade<select value={priority} onChange={event => setPriority(event.target.value)}>
-          {['Todas', ...priorities].map(option => <option key={option}>{option}</option>)}
+          {['Todas', ...(live ? priorities : priorities.filter(option => items.some(item => item.priority === option)))].map(option => <option key={option}>{option}</option>)}
         </select></label>
         <label>Status<select value={status} onChange={event => setStatus(event.target.value)}>
-          {['Todos', ...(onlineMode ? statuses : demoStatuses)].map(option => <option key={option}>{option}</option>)}
+          {['Todos', ...(live ? statuses : demoStatuses)].map(option => <option key={option}>{option}</option>)}
         </select></label>
         <span className="result-count"><ArrowDown size={14} /> {filtered.length} de {items.length} ocorrências</span>
       </div>
@@ -111,16 +123,33 @@ function Activities({ items }: { items: Activity[] }) {
   </>
 }
 
-function Details({ item, onChange }: { item: Activity; onChange: (item: Activity, status: Status) => Promise<string> }) {
+function Details({ item, live, onChange }: { item: Activity; live: boolean; onChange: (item: Activity, status: Status) => Promise<string> }) {
   const [feedback, setFeedback] = useState('')
   const [draft, setDraft] = useState<{ status: Status; base: Status } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const status = draft?.base === item.status ? draft.status : item.status
-  const options = onlineMode ? [...new Set([item.status, ...operationalStatuses])] : demoStatuses
-  const editable = !onlineMode || !['Concluída', 'Cancelada', 'Status não reconhecido'].includes(item.status)
+  const options = live ? [...new Set([item.status, ...operationalStatuses])] : demoStatuses
+  const editable = live && !['Concluída', 'Cancelada', 'Status não reconhecido'].includes(item.status)
+  const nextStatus = pendingStatuses.includes(item.status) ? 'Em andamento' :
+    item.status === 'Em andamento' ? 'Concluída' : null
+
+  async function save(next: Status) {
+    if (submitting || next === item.status) return
+    setSubmitting(true)
+    setFeedback('')
+    try {
+      setFeedback(await onChange(item, next))
+      setDraft(null)
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Falha ao salvar o status.')
+      setDraft(null)
+    } finally {
+      setSubmitting(false)
+    }
+  }
   const Icon = categories[item.category as keyof typeof categories] ?? ClipboardList
   return <>
-    <a className="text-link back" href="#/atividades"><ArrowLeft size={18} /> Atividades</a>
+    <a className="text-link back" href="#/atividades"><ArrowLeft size={18} /> Minhas demandas</a>
     <header className="page-header"><p className="eyebrow">{item.id}</p><h1>{item.title}</h1><p>{item.location}</p></header>
     <div className="detail-grid">
       <section className="panel detail">
@@ -134,36 +163,33 @@ function Details({ item, onChange }: { item: Activity; onChange: (item: Activity
           <MapPin size={17} /> Abrir no Google Maps <ArrowUpRight size={15} />
         </a>}
       </section>
-      <form className="panel detail" onSubmit={async event => {
-        event.preventDefault()
-        if (submitting || !editable || status === item.status) return
-        setSubmitting(true)
-        try {
-          setFeedback(await onChange(item, status))
-          setDraft(null)
-        } catch (error) {
-          setFeedback(error instanceof Error ? error.message : 'Falha ao salvar o status.')
-          setDraft(null)
-        } finally {
-          setSubmitting(false)
-        }
-      }}>
-        <h2>Atualizar atendimento</h2>
-        <label>Status<select value={status} disabled={!editable || submitting} onChange={event => {
-          const selected = options.find(option => option === event.target.value)
-          if (selected) setDraft({ status: selected, base: item.status })
-          setFeedback('')
-        }}>
-          {options.map(option => <option key={option}>{option}</option>)}
-        </select></label>
-        <button className="button lime" disabled={!editable || submitting || status === item.status}>{submitting ? 'Salvando…' : 'Salvar status'}</button>
+      <section className="panel detail">
+        <h2>Atendimento</h2>
+        {nextStatus && <button type="button" className="button lime" disabled={submitting}
+          onClick={() => void save(nextStatus)}>
+          {submitting ? 'Salvando…' : nextStatus === 'Em andamento' ? 'Iniciar atendimento' : 'Concluir atendimento'}
+        </button>}
+        {item.status === 'Concluída' && <p><CheckCircle2 size={18} /> Atendimento concluído</p>}
+        {editable && <details className="status-options">
+          <summary>Outras opções de status</summary>
+          <form onSubmit={event => { event.preventDefault(); void save(status) }}>
+            <label>Status<select value={status} disabled={submitting} onChange={event => {
+              const selected = options.find(option => option === event.target.value)
+              if (selected) setDraft({ status: selected, base: item.status })
+              setFeedback('')
+            }}>
+              {options.map(option => <option key={option}>{option}</option>)}
+            </select></label>
+            <button className="button lime" disabled={submitting || status === item.status}>Salvar status</button>
+          </form>
+        </details>}
         {feedback && <p role="status">{feedback}</p>}
-      </form>
+      </section>
     </div>
   </>
 }
 
-function Login({ onLogin, notice }: { onLogin: (session: Session) => void; notice: string }) {
+function Login({ onLogin, onDemo, notice }: { onLogin: (session: Session) => void; onDemo: () => void; notice: string }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   return <form className="panel detail login-panel" onSubmit={async event => {
@@ -190,12 +216,20 @@ function Login({ onLogin, notice }: { onLogin: (session: Session) => void; notic
     <button className="button lime" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
     {(error || notice) && <p role="status">{error || notice}</p>}
     <small>Se você ainda não tem uma conta, fale com a Administração.</small>
+    <button type="button" className="button demo-link" onClick={onDemo} disabled={busy}>Abrir demonstração</button>
   </form>
 }
 
 function App() {
   const [route, setRoute] = useState(() => location.hash.slice(1) || '/')
   const [saved, setSaved] = useState(loadStatuses)
+  const [demo, setDemo] = useState(!onlineMode)
+  const live = onlineMode && !demo
+
+  function openDemo() {
+    setDemo(true)
+    location.hash = '/atividades'
+  }
   const [session, setSession] = useState<Session | null>(null)
   const token = session?.token ?? null
   const isFieldWorker = session?.role === 'SERVIDOR'
@@ -214,13 +248,13 @@ function App() {
     return () => window.removeEventListener('hashchange', onNavigate)
   }, [])
   const items = useMemo(() => {
-    const source = onlineMode ? shared.items ?? [] : activities.map(item => ({ ...item, status: saved[item.id] ?? item.status }))
+    const source = live ? shared.items ?? [] : activities.map(item => ({ ...item, status: saved[item.id] ?? item.status }))
     return [...source].sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority))
-  }, [saved, shared.items])
+  }, [live, saved, shared.items])
   const selected = route.startsWith('/ocorrencia/') ? items.find(item => route === '/ocorrencia/' + item.id) : undefined
 
   async function updateStatus(item: Activity, status: Status) {
-    if (onlineMode) return shared.save(item, status)
+    if (live) return shared.save(item, status)
     const next = { ...saved, [item.id]: status }
     setSaved(next)
     try {
@@ -231,7 +265,7 @@ function App() {
     }
   }
 
-  if (onlineMode && !token) return <main className="access-page"><Login onLogin={setSession} notice={notice} /></main>
+  if (live && !token) return <main className="access-page"><Login onLogin={setSession} onDemo={openDemo} notice={notice} /></main>
 
   if (isFieldWorker) return <main className="access-page">
     <section className="panel detail login-panel">
@@ -243,16 +277,16 @@ function App() {
   </main>
 
   let page
-  if (onlineMode && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
-  else if (route === '/') page = <Dashboard items={items} />
-  else if (route === '/atividades') page = <Activities items={items} />
+  if (live && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
+  else if (route === '/') page = <Dashboard items={items} live={live} />
+  else if (route === '/atividades') page = <Activities items={items} live={live} />
   else if (route === '/mapa') page = <>
     <Suspense fallback={<p role="status">Carregando mapa…</p>}>
-      <OccurrenceMap activities={items} live={onlineMode} />
+      <OccurrenceMap activities={items} live={live} />
     </Suspense>
     <section className="panel"><div className="panel-header"><h2>Todas as ocorrências</h2></div><ActivityList items={items} /></section>
   </>
-  else if (selected) page = <Details key={selected.id} item={selected} onChange={updateStatus} />
+  else if (selected) page = <Details key={selected.id} item={selected} live={live} onChange={updateStatus} />
   else page = <header className="page-header"><h1>Página indisponível</h1><a className="text-link" href="#/">Voltar ao painel</a></header>
 
   return <div className="shell">
@@ -265,17 +299,20 @@ function App() {
         return <a key={path} href={'#' + path} className={active ? 'active' : undefined}
           aria-current={route === path ? 'page' : undefined}><Icon size={20} />{title}</a>
       })}</nav>
-      <div className="sidebar-footer"><span>CA</span><div>Equipe de campo<small>{onlineMode ? 'Sistema integrado' : 'Ambiente de demonstração'}</small></div></div>
+      <div className="sidebar-footer"><span>CA</span><div>Equipe de campo<small>{live ? 'Sistema integrado' : 'Ambiente de demonstração'}</small></div></div>
     </aside>
     <div className="workspace">
       <header className={'topbar' + (onlineMode ? ' topbar-live' : '')}>
         <span>Central de operações</span>
-        {onlineMode ? <div className="account-controls">
+        {live ? <div className="account-controls">
           <button className="button" type="button" onClick={() => void shared.refresh()}>Atualizar</button>
           <button className="button" type="button" onClick={() => { setNotice(''); setSession(null) }}>Sair</button>
-        </div> : <span className="demo"><i /> Dados fictícios</span>}
+        </div> : <div className="account-controls">
+          <span className="demo"><i /> Dados fictícios</span>
+          {onlineMode && <button className="button" type="button" onClick={() => setDemo(false)}>Sair da demonstração</button>}
+        </div>}
       </header>
-      <main>{onlineMode && shared.items && shared.message && <p className="panel sync-notice" role="status">{shared.message}</p>}{page}</main>
+      <main>{live && shared.items && shared.message && <p className="panel sync-notice" role="status">{shared.message}</p>}{page}</main>
     </div>
   </div>
 }
