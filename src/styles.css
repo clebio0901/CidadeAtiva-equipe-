@@ -223,15 +223,10 @@ select { min-height: 44px; padding: 8px 12px; border: 1px solid var(--control-bo
 .access-page h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); }
 .access-page small { color: var(--muted); }
 
-.demand-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
 .status-options summary { cursor: pointer; font-weight: 650; color: var(--muted); }
 .status-options form { display: grid; gap: 12px; margin-top: 12px; }
 .demo-link { background: #2e5bff26; color: #d6e4ff; }
 @media (max-width: 540px) {
-  .demand-summary { gap: 7px; }
-  .demand-summary .metric { align-items: flex-start; flex-direction: column; gap: 8px; padding: 10px 8px; }
-  .demand-summary .metric-icon { width: 32px; height: 32px; }
-  .demand-summary .metric div > span { font-size: .72rem; }
   .detail-grid .button { width: 100%; justify-content: center; }
 }
 
@@ -250,3 +245,15 @@ select option { background: #192138; color: #f3f5ff; }
 .map .leaflet-popup-content-wrapper,
 .map .leaflet-popup-tip { background: #192138; color: #f3f5ff; }
 .map .leaflet-popup-content a { color: #8cdcff; }
+
+.metric-link { min-height: 94px; transition: background-color .15s, border-color .15s; }
+.metric-link:hover,
+.metric-link[aria-current] { background: #25365cba; border-color: #79d6ff8c; }
+.metric-link .metric-label { color: inherit; font-weight: 700; }
+.metric-arrow { color: #8cdcff; flex: none; margin-left: auto; }
+.demand-active-filter { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+@media (max-width: 540px) {
+  .metric-link { align-items: start; flex-wrap: wrap; gap: 8px; padding: 11px; }
+  .metric-link .metric-icon { width: 31px; height: 31px; }
+  .metric-link > div { order: 1; flex: 1 0 100%; }
+}

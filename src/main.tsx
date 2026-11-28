@@ -10,6 +10,47 @@ const OccurrenceMap = lazy(() => import('./OccurrenceMap'))
 const storageKey = 'cidade-ativa-equipe/status/v1'
 const demoStatuses: Status[] = ['Pendente', 'Em andamento', 'Concluída']
 const pendingStatuses: Status[] = ['Pendente', 'Em análise', 'Validada', 'Encaminhada']
+const demandFilters = [
+  {
+    id: 'prioridade-alta', label: 'Prioridade alta', description: 'Abertas com prioridade alta ou urgente',
+    icon: TriangleAlert, color: 'warm',
+    matches: (item: Activity) => ['Urgente', 'Alta'].includes(item.priority) && !['Concluída', 'Cancelada'].includes(item.status),
+  },
+  {
+    id: 'pendentes', label: 'Pendentes', description: 'Ainda aguardam início do atendimento',
+    icon: ClipboardList, color: 'neutral', matches: (item: Activity) => pendingStatuses.includes(item.status),
+  },
+  {
+    id: 'em-andamento', label: 'Em andamento', description: 'Atendimento já iniciado',
+    icon: Clock3, color: 'gold', matches: (item: Activity) => item.status === 'Em andamento',
+  },
+  {
+    id: 'concluidas', label: 'Concluídas', description: 'Atendimento finalizado',
+    icon: CheckCircle2, color: 'green', matches: (item: Activity) => item.status === 'Concluída',
+  },
+]
+type DemandFilter = typeof demandFilters[number]
+
+function demandListUrl(filter?: DemandFilter) {
+  return '#/atividades' + (filter ? '?filtro=' + filter.id : '')
+}
+
+function DemandSummary({ items, filter }: { items: Activity[]; filter?: DemandFilter }) {
+  return <section className="metrics demand-metrics" aria-label="Atalhos de demandas">
+    {demandFilters.map(option => {
+      const { id, label, description, icon: Icon, color, matches } = option
+      const count = items.filter(matches).length
+      return <a className="metric metric-link" key={id} href={demandListUrl(option)}
+        aria-current={filter?.id === id ? 'true' : undefined}
+        aria-label={label + ': ' + count + '. ' + description}>
+        <span className={'metric-icon ' + color}><Icon size={20} aria-hidden="true" /></span>
+        <div><strong>{count}</strong><span className="metric-label">{label}</span><span>{description}</span></div>
+        <ChevronRight className="metric-arrow" size={17} aria-hidden="true" />
+      </a>
+    })}
+  </section>
+}
+
 const navigation = [
   { path: '/', title: 'Visão geral', icon: LayoutDashboard },
   { path: '/atividades', title: 'Minhas demandas', icon: ClipboardList },
@@ -35,11 +76,11 @@ function Badge({ label }: { label: string }) {
   return <span className={'badge ' + variant}><i />{label}</span>
 }
 
-function ActivityList({ items }: { items: Activity[] }) {
+function ActivityList({ items, filter }: { items: Activity[]; filter?: DemandFilter }) {
   return items.length ? <ul className="activity-list">{items.map(item => {
     const Icon = categories[item.category as keyof typeof categories] ?? ClipboardList
     return <li key={item.id}>
-      <a className="activity" href={'#/ocorrencia/' + item.id}>
+      <a className="activity" href={'#/ocorrencia/' + item.id + (filter ? '?filtro=' + filter.id : '')}>
         <span className="activity-icon"><Icon size={21} /></span>
         <span className="activity-name">
           <strong>{item.title}</strong>
@@ -53,12 +94,6 @@ function ActivityList({ items }: { items: Activity[] }) {
 }
 
 function Dashboard({ items, live }: { items: Activity[]; live: boolean }) {
-  const metrics = [
-    { label: 'Prioridade alta', value: items.filter(item => ['Urgente', 'Alta'].includes(item.priority) && !['Concluída', 'Cancelada'].includes(item.status)).length, icon: TriangleAlert, color: 'warm' },
-    { label: 'Pendentes', value: items.filter(item => pendingStatuses.includes(item.status)).length, icon: ClipboardList, color: 'neutral' },
-    { label: 'Em andamento', value: items.filter(item => item.status === 'Em andamento').length, icon: Clock3, color: 'gold' },
-    { label: 'Concluídas', value: items.filter(item => item.status === 'Concluída').length, icon: CheckCircle2, color: 'green' },
-  ]
   return <>
     <section className="hero dashboard-intro">
       <div className="hero-content">
@@ -69,12 +104,7 @@ function Dashboard({ items, live }: { items: Activity[]; live: boolean }) {
       </div>
       <span className="hero-art" aria-hidden="true"><MapPin strokeWidth={0.8} /></span>
     </section>
-    <section className="metrics" aria-label="Resumo das ocorrências">
-      {metrics.map(({ label, value, icon: Icon, color }) => <article className="metric" key={label}>
-        <span className={'metric-icon ' + color}><Icon size={20} /></span>
-        <div><strong>{value}</strong><span>{label}</span></div>
-      </article>)}
-    </section>
+    <DemandSummary items={items} />
     <div className="dashboard-map-grid">
       <Suspense fallback={<p className="panel map-loading" role="status">Carregando mapa…</p>}>
         <OccurrenceMap activities={items} compact live={live} />
@@ -90,25 +120,19 @@ function Dashboard({ items, live }: { items: Activity[]; live: boolean }) {
   </>
 }
 
-function Activities({ items, live }: { items: Activity[]; live: boolean }) {
+function Activities({ items, live, filter }: { items: Activity[]; live: boolean; filter?: DemandFilter }) {
   const [priority, setPriority] = useState('Todas')
   const [status, setStatus] = useState('Todos')
   const filtered = items.filter(item =>
-    (priority === 'Todas' || item.priority === priority) && (status === 'Todos' || item.status === status))
+    (!filter || filter.matches(item)) && (priority === 'Todas' || item.priority === priority) && (status === 'Todos' || item.status === status))
   return <>
     <header className="page-header"><h1>Minhas demandas</h1><p>Consulte o local e a prioridade antes de iniciar o atendimento.</p></header>
-    <section className="demand-summary" aria-label="Resumo das demandas">
-      <article className="metric"><span className="metric-icon warm"><TriangleAlert size={20} /></span>
-        <div><strong>{items.filter(item => ['Urgente', 'Alta'].includes(item.priority) && (pendingStatuses.includes(item.status) || item.status === 'Em andamento')).length}</strong><span>Alta prioridade</span></div>
-      </article>
-      <article className="metric"><span className="metric-icon neutral"><ClipboardList size={20} /></span>
-        <div><strong>{items.filter(item => pendingStatuses.includes(item.status)).length}</strong><span>Pendentes</span></div>
-      </article>
-      <article className="metric"><span className="metric-icon gold"><Clock3 size={20} /></span>
-        <div><strong>{items.filter(item => item.status === 'Em andamento').length}</strong><span>Em andamento</span></div>
-      </article>
-    </section>
+    <DemandSummary items={items} filter={filter} />
     <section className="panel">
+      {filter && <div className="panel-header demand-active-filter">
+        <div><h2>{filter.label}</h2><p>{filter.description}</p></div>
+        <a className="text-link" href={demandListUrl()}>Limpar filtro</a>
+      </div>}
       <div className="filters">
         <label>Prioridade<select value={priority} onChange={event => setPriority(event.target.value)}>
           {['Todas', ...(live ? priorities : priorities.filter(option => items.some(item => item.priority === option)))].map(option => <option key={option}>{option}</option>)}
@@ -118,12 +142,12 @@ function Activities({ items, live }: { items: Activity[]; live: boolean }) {
         </select></label>
         <span className="result-count"><ArrowDown size={14} /> {filtered.length} de {items.length} ocorrências</span>
       </div>
-      <ActivityList items={filtered} />
+      <ActivityList items={filtered} filter={filter} />
     </section>
   </>
 }
 
-function Details({ item, live, onChange }: { item: Activity; live: boolean; onChange: (item: Activity, status: Status) => Promise<string> }) {
+function Details({ item, live, filter, onChange }: { item: Activity; live: boolean; filter?: DemandFilter; onChange: (item: Activity, status: Status) => Promise<string> }) {
   const [feedback, setFeedback] = useState('')
   const [draft, setDraft] = useState<{ status: Status; base: Status } | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -149,7 +173,7 @@ function Details({ item, live, onChange }: { item: Activity; live: boolean; onCh
   }
   const Icon = categories[item.category as keyof typeof categories] ?? ClipboardList
   return <>
-    <a className="text-link back" href="#/atividades"><ArrowLeft size={18} /> Minhas demandas</a>
+    <a className="text-link back" href={demandListUrl(filter)}><ArrowLeft size={18} /> Minhas demandas</a>
     <header className="page-header"><p className="eyebrow">{item.id}</p><h1>{item.title}</h1><p>{item.location}</p></header>
     <div className="detail-grid">
       <section className="panel detail">
@@ -221,7 +245,10 @@ function Login({ onLogin, onDemo, notice }: { onLogin: (session: Session) => voi
 }
 
 function App() {
-  const [route, setRoute] = useState(() => location.hash.slice(1) || '/')
+  const [locationPath, setRoute] = useState(() => location.hash.slice(1) || '/')
+  const [route, query] = locationPath.split('?', 2)
+  const filterId = new URLSearchParams(query).get('filtro')
+  const filter = demandFilters.find(option => option.id === filterId)
   const [saved, setSaved] = useState(loadStatuses)
   const [demo, setDemo] = useState(!onlineMode)
   const live = onlineMode && !demo
@@ -279,14 +306,14 @@ function App() {
   let page
   if (live && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
   else if (route === '/') page = <Dashboard items={items} live={live} />
-  else if (route === '/atividades') page = <Activities items={items} live={live} />
+  else if (route === '/atividades') page = <Activities key={filter?.id ?? "todas"} items={items} live={live} filter={filter} />
   else if (route === '/mapa') page = <>
     <Suspense fallback={<p role="status">Carregando mapa…</p>}>
       <OccurrenceMap activities={items} live={live} />
     </Suspense>
     <section className="panel"><div className="panel-header"><h2>Todas as ocorrências</h2></div><ActivityList items={items} /></section>
   </>
-  else if (selected) page = <Details key={selected.id} item={selected} live={live} onChange={updateStatus} />
+  else if (selected) page = <Details key={selected.id} item={selected} live={live} filter={filter} onChange={updateStatus} />
   else page = <header className="page-header"><h1>Página indisponível</h1><a className="text-link" href="#/">Voltar ao painel</a></header>
 
   return <div className="shell">
