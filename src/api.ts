@@ -95,8 +95,21 @@ export async function signIn(email: string, senha: string): Promise<Session> {
 }
 
 export async function fetchOccurrences(token: string, signal: AbortSignal) {
-  const rows = await request<ApiOccurrence[]>('/api/ocorrencias', { signal }, token)
-  return rows.map(toActivity)
+  const [rows, assignments] = await Promise.all([
+    request<ApiOccurrence[]>('/api/ocorrencias', { signal }, token),
+    request<{ ocorrenciaId: number; equipeNome: string }[]>('/api/equipes-ocorrencias', { signal }, token),
+  ])
+  const teamsByOccurrence = new Map<number, Set<string>>()
+  for (const assignment of assignments) {
+    if (!assignment.equipeNome) continue
+    const names = teamsByOccurrence.get(assignment.ocorrenciaId) ?? new Set<string>()
+    names.add(assignment.equipeNome)
+    teamsByOccurrence.set(assignment.ocorrenciaId, names)
+  }
+  return rows.map(row => ({
+    ...toActivity(row),
+    assignedTeams: [...(teamsByOccurrence.get(row.id) ?? [])],
+  }))
 }
 
 export async function saveOccurrenceStatus(token: string, item: Activity, status: Status) {

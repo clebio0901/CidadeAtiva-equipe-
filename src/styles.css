@@ -269,3 +269,5 @@ select option { background: #192138; color: #f3f5ff; }
   .metric-link .metric-label { font-size: .78rem; }
   .metric-link .metric-value { font-size: 1.65rem; }
 }
+
+.map-assigned-filter { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LocateFixed, Maximize2, Minimize2 } from 'lucide-react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -29,13 +29,16 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
   const fallBack = useCallback(() => setGoogleUnavailable(true), [])
   const [layer, setLayer] = useState<keyof typeof layers>('satellite')
   const [category, setCategory] = useState('')
+  const [assignedOnly, setAssignedOnly] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [failedLayer, setFailedLayer] = useState<keyof typeof layers | null>(null)
   const availableCategories = live
     ? [...new Set(activities.map(item => item.category))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
     : Object.keys(categories)
   const selectedCategory = availableCategories.includes(category) ? category : ''
-  const count = activities.filter(item => item.coordinates && (!selectedCategory || item.category === selectedCategory)).length
+  const visibleActivities = useMemo(() => activities.filter(item =>
+    !assignedOnly || Boolean(item.assignedTeams?.length)), [activities, assignedOnly])
+  const count = visibleActivities.filter(item => item.coordinates && (!selectedCategory || item.category === selectedCategory)).length
 
   useEffect(() => {
     const element = container.current
@@ -73,11 +76,18 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
     const instance = map.current
     if (!instance) return
     const markers = L.layerGroup().addTo(instance)
-    for (const activity of activities) {
+    for (const activity of visibleActivities) {
       if (!activity.coordinates || (selectedCategory && activity.category !== selectedCategory)) continue
       const popup = document.createElement('a')
       popup.href = '#/ocorrencia/' + activity.id
       popup.textContent = activity.title + ' · Ver detalhes'
+      const content = document.createElement('div')
+      content.append(popup)
+      if (activity.assignedTeams?.length) {
+        const teams = document.createElement('p')
+        teams.textContent = 'Equipes: ' + activity.assignedTeams.join(', ')
+        content.append(teams)
+      }
       const priority = priorities.indexOf(activity.priority)
       L.marker(activity.coordinates, {
         title: activity.title + ' · Prioridade ' + activity.priority,
@@ -88,10 +98,10 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
           iconAnchor: [15, 37],
           popupAnchor: [0, -33],
         }),
-      }).bindPopup(popup).addTo(markers)
+      }).bindPopup(content).addTo(markers)
     }
     return () => { markers.remove() }
-  }, [activities, selectedCategory, useGoogle])
+  }, [visibleActivities, selectedCategory, useGoogle])
 
   useEffect(() => {
     if (!expanded) return
@@ -113,6 +123,10 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
           <option value="">Todas as categorias</option>
           {availableCategories.map(name => <option key={name}>{name}</option>)}
         </select>
+        {live && <label className="map-assigned-filter">
+          <input type="checkbox" checked={assignedOnly} onChange={event => setAssignedOnly(event.target.checked)} />
+          Só ordens atribuídas
+        </label>}
         <button type="button" title="Centralizar em Sumé" aria-label="Centralizar em Sumé"
           onClick={() => useGoogle ? resetGoogle.current?.() : map.current?.setView(center, initialZoom)}><LocateFixed size={19} /></button>
         <button type="button" title={expanded ? 'Reduzir mapa' : 'Ampliar mapa'}
@@ -124,7 +138,7 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
     </div>
     <div className="map-frame">
       {useGoogle
-        ? <GoogleMap activities={activities} category={selectedCategory} center={center} zoom={initialZoom}
+        ? <GoogleMap activities={visibleActivities} category={selectedCategory} center={center} zoom={initialZoom}
           layer={layer} reset={resetGoogle} onUnavailable={fallBack} />
         : <div className="map" ref={container} aria-label="Mapa interativo de Sumé-PB" />}
       <select className="map-layer" aria-label="Visualização do mapa" value={layer} onChange={event => {

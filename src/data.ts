@@ -17,6 +17,7 @@ export interface Activity {
   title: string
   category: string
   apiId?: number
+  assignedTeams?: string[]
   apiStatus?: string
   priority: typeof priorities[number]
   status: Status

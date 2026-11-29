@@ -87,6 +87,7 @@ function ActivityList({ items, filter }: { items: Activity[]; filter?: DemandFil
         <span className="activity-name">
           <strong>{item.title}</strong>
           <small>{item.id} · {item.location}</small>
+          {!!item.assignedTeams?.length && <small>Equipes designadas: {item.assignedTeams.join(", ")}</small>}
         </span>
         <span className="activity-badges"><Badge label={item.priority} /><Badge label={item.status} /></span>
         <ChevronRight className="row-arrow" size={19} />
@@ -183,6 +184,7 @@ function Details({ item, live, filter, onChange }: { item: Activity; live: boole
         <h2>Dados da ocorrência</h2>
         <div className="detail-badges"><Badge label={item.priority} /><Badge label={item.status} /></div>
         <h3>{item.category}</h3>
+        {!!item.assignedTeams?.length && <p><strong>Equipes designadas</strong><br />{item.assignedTeams.join(", ")}</p>}
         <p>{item.description}</p>
         {item.coordinates && <a className="text-link" target="_blank" rel="noopener noreferrer"
           href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.coordinates.join(','))}>

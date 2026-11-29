@@ -61,7 +61,7 @@ export function useSharedOccurrences(token: string | null, onExpired: () => void
       const saved = await saveOccurrenceStatus(token, item, status)
       if (isCurrent.current === token) {
         setSnapshot(current => current?.token === token
-          ? { token, items: current.items.map(row => row.apiId === saved.apiId ? saved : row) }
+          ? { token, items: current.items.map(row => row.apiId === saved.apiId ? { ...saved, assignedTeams: row.assignedTeams } : row) }
           : current)
       }
       return 'Status salvo no sistema.'

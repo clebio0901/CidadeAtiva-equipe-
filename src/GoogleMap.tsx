@@ -125,7 +125,7 @@ export default function GoogleMap({ activities, category, center, zoom, layer, o
       const [lat, lng] = activity.coordinates
       points.add({
         geometry: new google.maps.Data.Point({ lat, lng }),
-        properties: { id: activity.id, title: activity.title, color: colors[priorities.indexOf(activity.priority)] },
+        properties: { id: activity.id, title: activity.title, teams: activity.assignedTeams?.join(', '), color: colors[priorities.indexOf(activity.priority)] },
       })
     }
     points.setStyle(feature => ({
@@ -144,7 +144,15 @@ export default function GoogleMap({ activities, category, center, zoom, layer, o
       const link = document.createElement('a')
       link.href = '#/ocorrencia/' + String(event.feature.getProperty('id'))
       link.textContent = String(event.feature.getProperty('title')) + ' · Ver detalhes'
-      popup.setContent(link)
+      const content = document.createElement('div')
+      content.append(link)
+      const assignedTeams = event.feature.getProperty('teams')
+      if (assignedTeams) {
+        const teams = document.createElement('p')
+        teams.textContent = 'Equipes: ' + String(assignedTeams)
+        content.append(teams)
+      }
+      popup.setContent(content)
       popup.setPosition(event.latLng)
       popup.open({ map })
     })
