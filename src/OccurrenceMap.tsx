@@ -18,8 +18,9 @@ const layers = {
   },
 } as const
 
-export default function OccurrenceMap({ activities, compact = false, live = false }: { activities: Activity[]; compact?: boolean; live?: boolean }) {
-  const initialZoom = compact ? 14 : 15
+export default function OccurrenceMap({ activities, compact = false, live = false, focus }: { activities: Activity[]; compact?: boolean; live?: boolean; focus?: [number, number] }) {
+  const initialZoom = focus ? 17 : compact ? 14 : 15
+  const [latitude, longitude] = focus ?? center
   const Heading = compact ? 'h2' : 'h1'
   const container = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
@@ -43,7 +44,7 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
   useEffect(() => {
     const element = container.current
     if (!element) return
-    const instance = L.map(element, { scrollWheelZoom: true, zoomControl: false }).setView(center, initialZoom)
+    const instance = L.map(element, { scrollWheelZoom: true, zoomControl: false }).setView([latitude, longitude], initialZoom)
     L.control.zoom({ position: 'bottomright', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(instance)
     instance.attributionControl.setPrefix(false)
     map.current = instance
@@ -54,7 +55,7 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
       instance.remove()
       map.current = null
     }
-  }, [initialZoom, useGoogle])
+  }, [latitude, longitude, initialZoom, useGoogle])
 
   useEffect(() => {
     const instance = map.current
@@ -128,7 +129,7 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
           Só ordens atribuídas
         </label>}
         <button type="button" title="Centralizar em Sumé" aria-label="Centralizar em Sumé"
-          onClick={() => useGoogle ? resetGoogle.current?.() : map.current?.setView(center, initialZoom)}><LocateFixed size={19} /></button>
+          onClick={() => useGoogle ? resetGoogle.current?.() : map.current?.setView(center, compact ? 14 : 15)}><LocateFixed size={19} /></button>
         <button type="button" title={expanded ? 'Reduzir mapa' : 'Ampliar mapa'}
           aria-label={expanded ? 'Reduzir mapa' : 'Ampliar mapa'} aria-expanded={expanded}
           onClick={() => setExpanded(value => !value)}>
@@ -138,7 +139,7 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
     </div>
     <div className="map-frame">
       {useGoogle
-        ? <GoogleMap activities={visibleActivities} category={selectedCategory} center={center} zoom={initialZoom}
+        ? <GoogleMap activities={visibleActivities} category={selectedCategory} center={[latitude, longitude]} zoom={initialZoom}
           layer={layer} reset={resetGoogle} onUnavailable={fallBack} />
         : <div className="map" ref={container} aria-label="Mapa interativo de Sumé-PB" />}
       <select className="map-layer" aria-label="Visualização do mapa" value={layer} onChange={event => {

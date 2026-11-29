@@ -8,6 +8,24 @@ import './styles.css'
 
 const OccurrenceMap = lazy(() => import('./OccurrenceMap'))
 const storageKey = 'cidade-ativa-equipe/status/v1'
+const notesKey = 'cidade-ativa-equipe/observacoes/v1'
+const defaultSearch = { query: '', priority: 'Todas', status: 'Todos' }
+type DemandSearch = typeof defaultSearch
+
+function searchText(text: string) {
+  return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR')
+}
+
+function loadNotes(): Record<string, string> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(notesKey) ?? '{}')
+    if (!value || typeof value !== 'object') return {}
+    return Object.fromEntries(Object.entries(value).filter(([id, note]) =>
+      activities.some(item => item.id === id) && typeof note === 'string'))
+  } catch {
+    return {}
+  }
+}
 const demoStatuses: Status[] = ['Pendente', 'Em andamento', 'Concluída']
 const pendingStatuses: Status[] = ['Pendente', 'Em análise', 'Validada', 'Encaminhada']
 const demandFilters = [
@@ -123,35 +141,55 @@ function Dashboard({ items, live }: { items: Activity[]; live: boolean }) {
   </>
 }
 
-function Activities({ items, live, filter }: { items: Activity[]; live: boolean; filter?: DemandFilter }) {
-  const [priority, setPriority] = useState('Todas')
-  const [status, setStatus] = useState('Todos')
-  const filtered = items.filter(item =>
-    (!filter || filter.matches(item)) && (priority === 'Todas' || item.priority === priority) && (status === 'Todos' || item.status === status))
+function Activities({ items, live, filter, search, onSearch }: {
+  items: Activity[]
+  live: boolean
+  filter?: DemandFilter
+  search: DemandSearch
+  onSearch: (value: DemandSearch) => void
+}) {
+  const { query, priority, status } = search
+  const terms = searchText(query.trim()).split(/\s+/)
+  const filtered = items.filter(item => {
+    const text = searchText([item.title, item.id, item.location].join(' '))
+    return (!filter || filter.matches(item)) && (priority === 'Todas' || item.priority === priority) &&
+      (status === 'Todos' || item.status === status) && terms.every(term => text.includes(term))
+  }).sort((a, b) => Number(b.status === 'Em andamento') - Number(a.status === 'Em andamento'))
+  const hasSearch = Boolean(query) || priority !== 'Todas' || status !== 'Todos'
   return <>
     <header className="page-header"><h1>Minhas demandas</h1><p>Consulte o local e a prioridade antes de iniciar o atendimento.</p></header>
     <DemandSummary items={items} filter={filter} />
     <section className="panel">
       {filter && <div className="panel-header demand-active-filter">
         <div><h2>{filter.label}</h2><p>{filter.description}</p></div>
-        <a className="text-link" href={demandListUrl()}>Limpar filtro</a>
+        <a className="text-link" href={demandListUrl()} onClick={() => onSearch(defaultSearch)}>Limpar filtro</a>
       </div>}
-      <div className="filters">
-        <label>Prioridade<select value={priority} onChange={event => setPriority(event.target.value)}>
+      <div className="filters work-filters">
+        <label className="demand-search">Buscar demandas<input type="search" value={query}
+          placeholder="Título, protocolo ou bairro" onChange={event => onSearch({ ...search, query: event.target.value })} /></label>
+        <label>Prioridade<select value={priority} onChange={event => onSearch({ ...search, priority: event.target.value })}>
           {['Todas', ...(live ? priorities : priorities.filter(option => items.some(item => item.priority === option)))].map(option => <option key={option}>{option}</option>)}
         </select></label>
-        <label>Status<select value={status} onChange={event => setStatus(event.target.value)}>
+        <label>Status<select value={status} onChange={event => onSearch({ ...search, status: event.target.value })}>
           {['Todos', ...(live ? statuses : demoStatuses)].map(option => <option key={option}>{option}</option>)}
         </select></label>
-        <span className="result-count"><ArrowDown size={14} /> {filtered.length} de {items.length} ocorrências</span>
+        {hasSearch && <button type="button" className="button demo-link" onClick={() => onSearch(defaultSearch)}>Limpar busca e seleção</button>}
+        <span className="result-count" aria-live="polite"><ArrowDown size={14} /> {filtered.length} de {items.length} ocorrências</span>
       </div>
       <ActivityList items={filtered} filter={filter} />
     </section>
   </>
 }
 
-function Details({ item, live, filter, onChange }: { item: Activity; live: boolean; filter?: DemandFilter; onChange: (item: Activity, status: Status) => Promise<string> }) {
+function Details({ item, live, filter, note, onChange }: {
+  item: Activity
+  live: boolean
+  filter?: DemandFilter
+  note?: string
+  onChange: (item: Activity, status: Status, note?: string) => Promise<string>
+}) {
   const [feedback, setFeedback] = useState('')
+  const [completionNote, setCompletionNote] = useState('')
   const [draft, setDraft] = useState<{ status: Status; base: Status } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const status = draft?.base === item.status ? draft.status : item.status
@@ -165,7 +203,7 @@ function Details({ item, live, filter, onChange }: { item: Activity; live: boole
     setSubmitting(true)
     setFeedback('')
     try {
-      setFeedback(await onChange(item, next))
+      setFeedback(await onChange(item, next, !live && next === 'Concluída' ? completionNote.trim() : undefined))
       setDraft(null)
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'Falha ao salvar o status.')
@@ -186,18 +224,28 @@ function Details({ item, live, filter, onChange }: { item: Activity; live: boole
         <h3>{item.category}</h3>
         {!!item.assignedTeams?.length && <p><strong>Equipes designadas</strong><br />{item.assignedTeams.join(", ")}</p>}
         <p>{item.description}</p>
-        {item.coordinates && <a className="text-link" target="_blank" rel="noopener noreferrer"
+        {item.coordinates && <div className="location-actions">
+          <a className="button demo-link" href={'#/mapa?ocorrencia=' + encodeURIComponent(item.id) + (filter ? '&filtro=' + filter.id : '')}>
+            <MapPin size={17} /> Ver no mapa
+          </a>
+          <a className="text-link" target="_blank" rel="noopener noreferrer"
           href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.coordinates.join(','))}>
           <MapPin size={17} /> Abrir no Google Maps <ArrowUpRight size={15} />
-        </a>}
+          </a>
+        </div>}
       </section>
       <section className="panel detail">
         <h2>Atendimento</h2>
+        {!live && nextStatus === 'Concluída' && <label>Observação da conclusão (opcional)
+          <textarea value={completionNote} onChange={event => setCompletionNote(event.target.value)}
+            rows={3} maxLength={500} placeholder="Descreva o que foi feito" disabled={submitting} />
+        </label>}
         {nextStatus && <button type="button" className="button lime" disabled={submitting}
           onClick={() => void save(nextStatus)}>
           {submitting ? 'Salvando…' : nextStatus === 'Em andamento' ? 'Iniciar atendimento' : 'Concluir atendimento'}
         </button>}
-        {item.status === 'Concluída' && <p><CheckCircle2 size={18} /> Atendimento concluído</p>}
+        {item.status === 'Concluída' && <p className="completion-state"><CheckCircle2 size={18} /> Atendimento concluído</p>}
+        {note && <div><h3>Observação da conclusão</h3><p className="completion-note">{note}</p></div>}
         {editable && <details className="status-options">
           <summary>Outras opções de status</summary>
           <form onSubmit={event => { event.preventDefault(); void save(status) }}>
@@ -251,9 +299,14 @@ function Login({ onLogin, onDemo, notice }: { onLogin: (session: Session) => voi
 function App() {
   const [locationPath, setRoute] = useState(() => location.hash.slice(1) || '/')
   const [route, query] = locationPath.split('?', 2)
-  const filterId = new URLSearchParams(query).get('filtro')
+  const params = new URLSearchParams(query)
+  const filterId = params.get('filtro')
   const filter = demandFilters.find(option => option.id === filterId)
   const [saved, setSaved] = useState(loadStatuses)
+  const [notes, setNotes] = useState(loadNotes)
+  const [searches, setSearches] = useState<Record<string, DemandSearch>>({})
+  const searchKey = filter?.id ?? 'todas'
+  const search = searches[searchKey] ?? defaultSearch
   const [demo, setDemo] = useState(!onlineMode)
   const live = onlineMode && !demo
 
@@ -284,12 +337,19 @@ function App() {
   }, [live, saved, shared.items])
   const selected = route.startsWith('/ocorrencia/') ? items.find(item => route === '/ocorrencia/' + item.id) : undefined
 
-  async function updateStatus(item: Activity, status: Status) {
+  const mapped = route === '/mapa' ? items.find(item => item.id === params.get('ocorrencia') && item.coordinates) : undefined
+
+  async function updateStatus(item: Activity, status: Status, note?: string) {
     if (live) return shared.save(item, status)
     const next = { ...saved, [item.id]: status }
     setSaved(next)
     try {
       localStorage.setItem(storageKey, JSON.stringify(next))
+      if (note !== undefined) {
+        const nextNotes = { ...notes, [item.id]: note }
+        setNotes(nextNotes)
+        localStorage.setItem(notesKey, JSON.stringify(nextNotes))
+      }
       return 'Status salvo neste dispositivo.'
     } catch {
       return 'Status alterado nesta sessão. O armazenamento local está indisponível.'
@@ -310,14 +370,19 @@ function App() {
   let page
   if (live && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
   else if (route === '/') page = <Dashboard items={items} live={live} />
-  else if (route === '/atividades') page = <Activities key={filter?.id ?? "todas"} items={items} live={live} filter={filter} />
+  else if (route === '/atividades') page = <Activities items={items} live={live} filter={filter} search={search}
+    onSearch={value => setSearches(current => ({ ...current, [searchKey]: value, ...(value === defaultSearch ? { todas: value } : {}) }))} />
   else if (route === '/mapa') page = <>
+    {mapped && <div className="panel panel-header">
+      <div><h2>{mapped.title}</h2><p>{mapped.location}</p></div>
+      <a className="text-link" href={'#/ocorrencia/' + mapped.id + (filter ? '?filtro=' + filter.id : '')}>Voltar à demanda</a>
+    </div>}
     <Suspense fallback={<p role="status">Carregando mapa…</p>}>
-      <OccurrenceMap activities={items} live={live} />
+      <OccurrenceMap key={mapped?.id ?? "mapa"} activities={items} live={live} focus={mapped?.coordinates ?? undefined} />
     </Suspense>
     <section className="panel"><div className="panel-header"><h2>Todas as ocorrências</h2></div><ActivityList items={items} /></section>
   </>
-  else if (selected) page = <Details key={selected.id} item={selected} live={live} filter={filter} onChange={updateStatus} />
+  else if (selected) page = <Details key={selected.id} item={selected} live={live} filter={filter} note={live ? undefined : notes[selected.id]} onChange={updateStatus} />
   else page = <header className="page-header"><h1>Página indisponível</h1><a className="text-link" href="#/">Voltar ao painel</a></header>
 
   return <div className="shell">

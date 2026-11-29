@@ -271,3 +271,13 @@ select option { background: #192138; color: #f3f5ff; }
 }
 
 .map-assigned-filter { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+
+.work-filters .demand-search { flex: 1 0 100%; }
+.demand-search input, .detail textarea {
+  width: 100%; min-height: 44px; padding: 9px 11px; color: inherit; font: inherit;
+  background: var(--control); border: 1px solid var(--control-border); border-radius: 8px;
+}
+.detail textarea { resize: vertical; }
+.location-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.detail .completion-state { display: flex; gap: 7px; align-items: center; color: #80ecdb; }
+.completion-note { white-space: pre-wrap; overflow-wrap: anywhere; }
