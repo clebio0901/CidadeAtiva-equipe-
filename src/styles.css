@@ -281,3 +281,25 @@ select option { background: #192138; color: #f3f5ff; }
 .location-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .detail .completion-state { display: flex; gap: 7px; align-items: center; color: #80ecdb; }
 .completion-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.detail-grid > * { min-width: 0; }
+.detail-header, .order-fields dd { overflow-wrap: anywhere; }
+.order-fields { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.order-fields > div { padding: 10px 12px; border-radius: 10px; background: rgba(132, 155, 215, .08); }
+.order-fields dt { color: var(--muted); font-size: .82rem; }
+.order-fields dd { margin: 4px 0 0; line-height: 1.45; }
+.order-field-wide { grid-column: 1 / -1; }
+.order-description dd { white-space: pre-wrap; }
+
+@media (max-width: 600px) {
+  .detail-grid { gap: 12px; }
+  .detail-grid .detail { padding: 16px; }
+  .detail-grid .button, .detail-grid .location-actions .text-link { min-height: 44px; }
+  .detail-grid .location-actions .text-link { justify-content: center; }
+}
+
+.attendance-timing small { display: block; margin-top: 4px; color: var(--muted); }
+.attendance-timing .deadline-late { color: #ffadb7; }
+@media (max-width: 420px) {
+  .attendance-timing { grid-template-columns: 1fr; }
+}

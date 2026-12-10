@@ -18,6 +18,12 @@ type ApiOccurrence = {
   titulo: string
   descricao: string | null
   categoriaNome: string | null
+  endereco?: string | null
+  ruaNome?: string | null
+  numero?: string | null
+  complemento?: string | null
+  criadoEm?: string | null
+  finalizadoEm?: string | null
   bairroNome: string | null
   cidade: string | null
   estado: string | null
@@ -67,6 +73,11 @@ async function request<T>(path: string, init: RequestInit = {}, token?: string):
 
 function toActivity(row: ApiOccurrence): Activity {
   const { latitude, longitude } = row
+  const locality = [row.bairroNome?.trim(), [row.cidade?.trim(), row.estado?.trim()].filter(Boolean).join('-')].filter(Boolean).join(' · ')
+  const street = row.endereco?.trim() || row.ruaNome?.trim()
+  const address = street
+    ? [[street, row.numero?.trim(), row.complemento?.trim()].filter(Boolean).join(', '), locality].filter(Boolean).join(' · ')
+    : undefined
   const coordinates: Activity['coordinates'] =
     typeof latitude === 'number' && typeof longitude === 'number' &&
     Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? [latitude, longitude] : null
@@ -75,9 +86,12 @@ function toActivity(row: ApiOccurrence): Activity {
     apiId: row.id,
     apiStatus: row.status,
     title: row.titulo,
-    description: row.descricao || 'Sem descrição.',
-    category: row.categoriaNome || 'Sem categoria',
-    location: [row.bairroNome, [row.cidade, row.estado].filter(Boolean).join('-')].filter(Boolean).join(' · ') || 'Local não informado',
+    description: row.descricao?.trim() || 'Descrição não informada',
+    category: row.categoriaNome?.trim() || 'Sem categoria',
+    location: locality || address || 'Local não informado',
+    address,
+    openedAt: row.criadoEm?.trim() || undefined,
+    completedAt: row.finalizadoEm?.trim() || undefined,
     status: statusByCode[row.status] ?? 'Status não reconhecido',
     priority: row.prioridade ? priorityByCode[row.prioridade] ?? 'Sem prioridade' : 'Sem prioridade',
     coordinates,

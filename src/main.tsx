@@ -4,6 +4,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRi
 import { activities, categories, priorities, statuses, type Activity, type Status } from './data'
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
+import { AttendanceTiming } from './AttendanceTiming'
 import './styles.css'
 
 const OccurrenceMap = lazy(() => import('./OccurrenceMap'))
@@ -77,13 +78,18 @@ const navigation = [
   { path: '/mapa', title: 'Mapa', icon: MapIcon },
 ]
 
-function loadStatuses(): Record<string, Status> {
+type SavedAttendance = { status: Status; completedAt?: string }
+
+function loadStatuses(): Record<string, SavedAttendance> {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
     if (!saved || typeof saved !== 'object') return {}
     return Object.fromEntries(activities.flatMap(({ id }) => {
-      const value = (saved as Record<string, Status>)[id]
-      return statuses.includes(value) ? [[id, value]] : []
+      const value = (saved as Record<string, Status | SavedAttendance | null>)[id]
+      const status = typeof value === 'string' ? value : value?.status
+      if (!status || !statuses.includes(status)) return []
+      const completedAt = typeof value === 'object' && typeof value?.completedAt === 'string' ? value.completedAt : undefined
+      return [[id, { status, completedAt }]]
     }))
   } catch {
     return {}
@@ -181,6 +187,14 @@ function Activities({ items, live, filter, search, onSearch }: {
   </>
 }
 
+function formatOpeningDate(value?: string) {
+  // The API supplies a date and time without a time zone.
+  const parts = value?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/)
+  if (!parts) return 'Data de abertura não informada'
+  const [, year, month, day, hour, minute] = parts
+  return `${day}/${month}/${year} às ${hour}:${minute}`
+}
+
 function Details({ item, live, filter, note, onChange }: {
   item: Activity
   live: boolean
@@ -212,18 +226,28 @@ function Details({ item, live, filter, note, onChange }: {
       setSubmitting(false)
     }
   }
-  const Icon = categories[item.category as keyof typeof categories] ?? ClipboardList
+  const locationLabel = item.address || (item.location !== 'Local não informado' ? item.location :
+    item.coordinates?.map(coordinate => coordinate.toFixed(5)).join(', ') || 'Local não informado')
   return <>
-    <a className="text-link back" href={demandListUrl(filter)}><ArrowLeft size={18} /> Minhas demandas</a>
-    <header className="page-header"><p className="eyebrow">{item.id}</p><h1>{item.title}</h1><p>{item.location}</p></header>
+    <a className="text-link back" href={demandListUrl(filter)}><ArrowLeft size={18} /> Voltar às demandas</a>
+    <header className="page-header detail-header">
+      <p className="eyebrow">Protocolo {item.id}</p>
+      <h1>{item.title}</h1>
+    </header>
     <div className="detail-grid">
-      <section className="panel detail">
-        <span className="activity-icon"><Icon size={21} /></span>
+      <section className="panel detail order-detail">
         <h2>Dados da ocorrência</h2>
-        <div className="detail-badges"><Badge label={item.priority} /><Badge label={item.status} /></div>
-        <h3>{item.category}</h3>
-        {!!item.assignedTeams?.length && <p><strong>Equipes designadas</strong><br />{item.assignedTeams.join(", ")}</p>}
-        <p>{item.description}</p>
+        <dl className="order-fields">
+          <div><dt>Status</dt><dd><Badge label={item.status} /></dd></div>
+          <div><dt>Prioridade</dt><dd><Badge label={item.priority} /></dd></div>
+          <div><dt>Categoria</dt><dd>{item.category}</dd></div>
+          <div><dt>Data de abertura</dt><dd>{formatOpeningDate(item.openedAt)}</dd></div>
+          <div className="order-field-wide"><dt>Equipe responsável</dt>
+            <dd>{item.assignedTeams?.join(', ') || 'Equipe não informada'}</dd>
+          </div>
+          <div className="order-field-wide"><dt>Endereço ou localização</dt><dd>{locationLabel}</dd></div>
+          <div className="order-field-wide order-description"><dt>Descrição</dt><dd>{item.description}</dd></div>
+        </dl>
         {item.coordinates && <div className="location-actions">
           <a className="button demo-link" href={'#/mapa?ocorrencia=' + encodeURIComponent(item.id) + (filter ? '&filtro=' + filter.id : '')}>
             <MapPin size={17} /> Ver no mapa
@@ -236,6 +260,7 @@ function Details({ item, live, filter, note, onChange }: {
       </section>
       <section className="panel detail">
         <h2>Atendimento</h2>
+        <AttendanceTiming item={item} />
         {!live && nextStatus === 'Concluída' && <label>Observação da conclusão (opcional)
           <textarea value={completionNote} onChange={event => setCompletionNote(event.target.value)}
             rows={3} maxLength={500} placeholder="Descreva o que foi feito" disabled={submitting} />
@@ -332,7 +357,15 @@ function App() {
     return () => window.removeEventListener('hashchange', onNavigate)
   }, [])
   const items = useMemo(() => {
-    const source = live ? shared.items ?? [] : activities.map(item => ({ ...item, status: saved[item.id] ?? item.status }))
+    const source = live ? shared.items ?? []  : activities.map(item => {
+      const progress = saved[item.id]
+      if (!progress) return item
+      return {
+        ...item,
+        status: progress.status,
+        completedAt: progress.status === 'Concluída' ? progress.completedAt ?? item.completedAt : undefined,
+      }
+    })
     return [...source].sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority))
   }, [live, saved, shared.items])
   const selected = route.startsWith('/ocorrencia/') ? items.find(item => route === '/ocorrencia/' + item.id) : undefined
@@ -341,7 +374,11 @@ function App() {
 
   async function updateStatus(item: Activity, status: Status, note?: string) {
     if (live) return shared.save(item, status)
-    const next = { ...saved, [item.id]: status }
+    const progress: SavedAttendance = {
+      status,
+      completedAt: status === 'Concluída' ? new Date().toISOString() : undefined,
+    }
+    const next = { ...saved, [item.id]: progress }
     setSaved(next)
     try {
       localStorage.setItem(storageKey, JSON.stringify(next))
