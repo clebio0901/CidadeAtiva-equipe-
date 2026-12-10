@@ -18,7 +18,7 @@ const layers = {
   },
 } as const
 
-export default function OccurrenceMap({ activities, compact = false, live = false, focus }: { activities: Activity[]; compact?: boolean; live?: boolean; focus?: [number, number] }) {
+export default function OccurrenceMap({ activities, compact = false, live = false, focus, singleOccurrence = false }: { activities: Activity[]; compact?: boolean; live?: boolean; focus?: [number, number]; singleOccurrence?: boolean }) {
   const initialZoom = focus ? 17 : compact ? 14 : 15
   const [latitude, longitude] = focus ?? center
   const Heading = compact ? 'h2' : 'h1'
@@ -116,10 +116,10 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
   return <section aria-labelledby="map-title" className={'panel map-panel' + (compact ? ' map-panel-compact' : '') + (expanded ? ' map-panel-expanded' : '')}>
     <div className="map-toolbar">
       <div>
-        <Heading className="map-title" id="map-title">Mapa de ocorrências · Sumé-PB</Heading>
-        <p aria-live="polite">{count} {count === 1 ? 'ponto' : 'pontos'}{live ? '' : count === 1 ? ' fictício' : ' fictícios'}</p>
+        <Heading className="map-title" id="map-title">{singleOccurrence ? 'Local da ocorrência' : 'Mapa de ocorrências · Sumé-PB'}</Heading>
+        {!singleOccurrence && <p aria-live="polite">{count} {count === 1 ? 'ponto' : 'pontos'}{live ? '' : count === 1 ? ' fictício' : ' fictícios'}</p>}
       </div>
-      <div className="map-actions">
+      {!singleOccurrence && <div className="map-actions">
         <select aria-label="Filtrar por categoria" value={selectedCategory} onChange={event => setCategory(event.target.value)}>
           <option value="">Todas as categorias</option>
           {availableCategories.map(name => <option key={name}>{name}</option>)}
@@ -135,7 +135,7 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
           onClick={() => setExpanded(value => !value)}>
           {expanded ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
         </button>
-      </div>
+      </div>}
     </div>
     <div className="map-frame">
       {useGoogle
@@ -150,9 +150,9 @@ export default function OccurrenceMap({ activities, compact = false, live = fals
         <option value="streets">Ruas</option>
       </select>
     </div>
-    <div className="map-legend" aria-label="Prioridade dos marcadores">
+    {!singleOccurrence && <div className="map-legend" aria-label="Prioridade dos marcadores">
       {priorities.map((name, index) => <span key={name}><i className={'map-pin-' + index} />{name}</span>)}
-    </div>
+    </div>}
     {googleUnavailable && <p role="status">Google Maps indisponível. Exibindo o mapa alternativo.</p>}
     {failedLayer === layer && <p role="status">A camada {layer === 'satellite' ? 'Satélite' : 'Ruas'} está indisponível. Experimente a outra visualização.</p>}
   </section>

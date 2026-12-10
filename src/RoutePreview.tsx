@@ -1,45 +1,42 @@
-import { useState } from 'react'
-import { Route } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Navigation } from 'lucide-react'
+import { googleDirections, readCurrentRouteOrigin } from './routeLocation'
 
-const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim()
-
-export function RoutePreview({ destination }: { destination: string }) {
-  const [origin, setOrigin] = useState('')
+export function RouteActions({ destination }: { destination: string }) {
+  const requestId = useRef(0)
   const [locating, setLocating] = useState(false)
   const [message, setMessage] = useState('')
-  if (!key) return <p>A prévia nesta tela está indisponível. Use Traçar rota para abrir no Google Maps.</p>
 
-  function locate() {
+  useEffect(() => () => { requestId.current += 1 }, [])
+
+  async function locate() {
     if (!navigator.geolocation || !window.isSecureContext) {
-      setMessage('A localização está indisponível neste navegador. Use Traçar rota.')
+      setMessage('A localização está indisponível neste navegador.')
       return
     }
+    const id = ++requestId.current
     setLocating(true)
-    setMessage('Buscando sua localização…')
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
-      setOrigin([coords.latitude, coords.longitude].join(','))
-      setLocating(false)
+    setMessage('Buscando sua localização atual…')
+    try {
+      const currentOrigin = await readCurrentRouteOrigin(navigator.geolocation)
+      if (id !== requestId.current) return
       setMessage('')
-    }, error => {
-      setLocating(false)
-      setMessage(error.code === 1
-        ? 'Permita o acesso à localização para visualizar a rota ou use Traçar rota.'
-        : 'Sua posição não foi encontrada. Tente novamente ou use Traçar rota.')
-    }, { timeout: 12000, maximumAge: 0, enableHighAccuracy: true })
+      window.location.assign(googleDirections(destination, currentOrigin))
+    } catch (error) {
+      if (id !== requestId.current) return
+      setMessage((error as GeolocationPositionError)?.code === 1
+        ? 'A localização está bloqueada. Libere o acesso nas permissões do site ou do aplicativo e tente novamente.'
+        : 'Sua posição atual não foi encontrada. Verifique se a localização do dispositivo está ligada e tente novamente.')
+    } finally {
+      if (id === requestId.current) setLocating(false)
+    }
   }
 
-  const src = origin && 'https://www.google.com/maps/embed/v1/directions?' + new URLSearchParams({
-    key, origin, destination, mode: 'driving', units: 'metric', language: 'pt-BR', region: 'BR',
-  })
-
-  return <section className="route-preview" aria-label="Prévia do trajeto">
-    <button type="button" className="button" disabled={locating} onClick={locate}>
-      <Route size={17} aria-hidden="true" />
-      {origin ? 'Atualizar localização' : 'Visualizar rota'}
+  return <section className="route-preview" aria-label="Trajeto até a ocorrência">
+    <button type="button" className="button lime" disabled={locating} onClick={() => void locate()}>
+      <Navigation size={17} aria-hidden="true" /> Traçar rota
     </button>
-    {!src && <p>Ao visualizar, sua localização atual será enviada ao Google Maps para calcular o trajeto.</p>}
+    <p>O Google Maps usa a localização atual deste dispositivo como ponto de partida.</p>
     {message && <p role="status">{message}</p>}
-    {src && <iframe title="Rota da sua localização até a ordem de serviço" src={src}
-      referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />}
   </section>
 }

@@ -1,11 +1,10 @@
 import { StrictMode, Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
-import { Capacitor } from '@capacitor/core'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, Navigation, Radio, TriangleAlert } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, Radio, TriangleAlert } from 'lucide-react'
 import { activities, categories, priorities, statuses, type Activity, type Status } from './data'
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
-import { RoutePreview } from './RoutePreview'
+import { RouteActions } from './RoutePreview'
 import { AttendanceTiming } from './AttendanceTiming'
 import './styles.css'
 
@@ -229,11 +228,6 @@ function Details({ item, live, filter, note, onChange }: {
     }
   }
   const destination = item.coordinates?.join(',') ?? item.routeAddress
-  const routeUrl = destination && 'https://www.google.com/maps/dir/?' + new URLSearchParams({
-    api: '1',
-    destination,
-    dir_action: 'navigate',
-  })
   const locationLabel = item.address || (item.location !== 'Local não informado' ? item.location :
     item.coordinates?.map(coordinate => coordinate.toFixed(5)).join(', ') || 'Local não informado')
   return <>
@@ -256,18 +250,11 @@ function Details({ item, live, filter, note, onChange }: {
           <div className="order-field-wide"><dt>Endereço ou localização</dt><dd>{locationLabel}</dd></div>
           <div className="order-field-wide order-description"><dt>Descrição</dt><dd>{item.description}</dd></div>
         </dl>
-        {routeUrl && <div className="location-actions">
-          <a className="button lime" href={routeUrl}
-            target={Capacitor.isNativePlatform() ? '_self' : '_blank'} rel="noopener noreferrer">
-            <Navigation size={17} aria-hidden="true" /> Traçar rota
-          </a>
-          {item.coordinates && <a className="button demo-link"
-            href={'#/mapa?ocorrencia=' + encodeURIComponent(item.id) + (filter ? '&filtro=' + filter.id : '')}>
-            <MapPin size={17} aria-hidden="true" /> Ver no mapa
-          </a>}
-        </div>}
-        {destination && <RoutePreview key={destination} destination={destination} />}
-        {!routeUrl && <p>Cadastre a localização da OS ou um endereço completo para traçar uma rota.</p>}
+        {item.coordinates ? <Suspense fallback={<p role="status">Carregando mapa da ocorrência…</p>}>
+          <OccurrenceMap activities={[item]} focus={item.coordinates} live={live} compact singleOccurrence />
+        </Suspense> : <p>Mapa indisponível. Esta ocorrência está sem coordenadas cadastradas.</p>}
+        {destination ? <RouteActions key={destination} destination={destination} />
+          : <p>Cadastre a localização da OS ou um endereço completo para traçar uma rota.</p>}
       </section>
       <section className="panel detail">
         <h2>Atendimento</h2>
