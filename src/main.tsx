@@ -1,6 +1,6 @@
 import { StrictMode, Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, Radio, TriangleAlert } from 'lucide-react'
+import { ArrowDown, ArrowLeft, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, TriangleAlert } from 'lucide-react'
 import { activities, categories, priorities, statuses, type Activity, type Status } from './data'
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
@@ -125,30 +125,28 @@ function ActivityList({ items, filter }: { items: Activity[]; filter?: DemandFil
   })}</ul> : <p className="empty">Nenhuma ocorrência corresponde aos filtros.</p>
 }
 
-function Dashboard({ items, live }: { items: Activity[]; live: boolean }) {
+const demoDashboardIds = new Set(['CA-1048', 'CA-1046', 'CA-1028'])
+
+function Dashboard({ assignedItems }: { assignedItems?: Activity[] }) {
+  const open = assignedItems?.filter(item => pendingStatuses.includes(item.status) || item.status === 'Em andamento') ?? []
+  const next = [...open].sort((a, b) =>
+    Number(b.status === 'Em andamento') - Number(a.status === 'Em andamento')).slice(0, 3)
+
   return <>
-    <section className="hero dashboard-intro">
-      <div className="hero-content">
-        <p className="eyebrow"><Radio size={16} /> Operações urbanas</p>
-        <h1>Painel da equipe</h1>
-        <p>Acompanhe as ocorrências e organize o trabalho em campo.</p>
-        <a className="button lime" href="#/atividades">Minhas demandas <ArrowRight size={18} /></a>
-      </div>
-      <span className="hero-art" aria-hidden="true"><MapPin strokeWidth={0.8} /></span>
-    </section>
-    <DemandSummary items={items} />
-    <div className="dashboard-map-grid">
-      <Suspense fallback={<p className="panel map-loading" role="status">Carregando mapa…</p>}>
-        <OccurrenceMap activities={items} compact live={live} />
-      </Suspense>
-      <section className="panel dashboard-priorities">
-        <div className="panel-header">
-          <div><h2>Prioridades em campo</h2><p>Ocorrências abertas por ordem de prioridade</p></div>
-          <a className="text-link" href="#/atividades">Ver todas <ArrowUpRight size={17} /></a>
+    <header className="page-header"><h1>Visão geral</h1></header>
+    <section className="panel" aria-labelledby="dashboard-demands">
+      <div className="panel-header">
+        <div>
+          <h2 id="dashboard-demands">Minhas demandas em aberto</h2>
+          {assignedItems && <p>{open.length === 1 ? '1 OS para atender' : `${open.length} OS para atender`}</p>}
         </div>
-        <ActivityList items={items.filter(item => !['Concluída', 'Cancelada'].includes(item.status)).slice(0, 4)} />
-      </section>
-    </div>
+      </div>
+      {assignedItems === undefined
+        ? <p className="empty">As suas ordens de serviço aparecerão aqui quando o acesso às atribuições estiver disponível.</p>
+        : next.length
+          ? <ActivityList items={next} />
+          : <p className="empty">Você está sem ordens de serviço em aberto.</p>}
+    </section>
   </>
 }
 
@@ -352,7 +350,7 @@ function App() {
 
   function openDemo() {
     setDemo(true)
-    location.hash = '/atividades'
+    location.hash = '/'
   }
   const [session, setSession] = useState<Session | null>(null)
   const token = session?.token ?? null
@@ -409,18 +407,10 @@ function App() {
 
   if (live && !token) return <main className="access-page"><Login onLogin={setSession} onDemo={openDemo} notice={notice} /></main>
 
-  if (isFieldWorker) return <main className="access-page">
-    <section className="panel detail login-panel">
-      <span className="brand-icon" aria-hidden="true"><MapPin size={23} /></span>
-      <h1>Demandas da equipe</h1>
-      <p>Você entrou com sua conta de campo. As demandas ficarão disponíveis quando o acesso da sua equipe estiver habilitado.</p>
-      <button className="button lime" type="button" onClick={() => { setNotice(''); setSession(null) }}>Sair</button>
-    </section>
-  </main>
-
   let page
-  if (live && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
-  else if (route === '/') page = <Dashboard items={items} live={live} />
+  if (isFieldWorker || route === '/') page = <Dashboard
+    assignedItems={live ? undefined : items.filter(item => demoDashboardIds.has(item.id))} />
+  else if (live && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
   else if (route === '/atividades') page = <Activities items={items} live={live} filter={filter} search={search}
     onSearch={value => setSearches(current => ({ ...current, [searchKey]: value, ...(value === defaultSearch ? { todas: value } : {}) }))} />
   else if (route === '/mapa') page = <>
@@ -442,10 +432,10 @@ function App() {
       <a className="brand" href="#/"><span className="brand-icon"><MapPin size={23} /></span>
         <span>Cidade Ativa<small>Equipe de campo</small></span>
       </a>
-      <nav aria-label="Navegação principal">{navigation.map(({ path, title, icon: Icon }) => {
-        const active = route === path || (path === '/atividades' && !!selected)
+      <nav aria-label="Navegação principal">{(isFieldWorker ? navigation.slice(0, 1) : navigation).map(({ path, title, icon: Icon }) => {
+        const active = isFieldWorker || route === path || (path === '/atividades' && !!selected)
         return <a key={path} href={'#' + path} className={active ? 'active' : undefined}
-          aria-current={route === path ? 'page' : undefined}><Icon size={20} />{title}</a>
+          aria-current={active ? 'page' : undefined}><Icon size={20} />{title}</a>
       })}</nav>
       <div className="sidebar-footer"><span>CA</span><div>Equipe de campo<small>{live ? 'Sistema integrado' : 'Ambiente de demonstração'}</small></div></div>
     </aside>
@@ -453,7 +443,7 @@ function App() {
       <header className={'topbar' + (onlineMode ? ' topbar-live' : '')}>
         <span>Central de operações</span>
         {live ? <div className="account-controls">
-          <button className="button" type="button" onClick={() => void shared.refresh()}>Atualizar</button>
+          {!isFieldWorker && <button className="button" type="button" onClick={() => void shared.refresh()}>Atualizar</button>}
           <button className="button" type="button" onClick={() => { setNotice(''); setSession(null) }}>Sair</button>
         </div> : <div className="account-controls">
           <span className="demo"><i /> Dados fictícios</span>
