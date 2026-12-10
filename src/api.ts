@@ -90,6 +90,7 @@ function toActivity(row: ApiOccurrence): Activity {
     category: row.categoriaNome?.trim() || 'Sem categoria',
     location: locality || address || 'Local não informado',
     address,
+    routeAddress: address && row.cidade?.trim() && row.estado?.trim() ? address + ', Brasil' : undefined,
     openedAt: row.criadoEm?.trim() || undefined,
     completedAt: row.finalizadoEm?.trim() || undefined,
     status: statusByCode[row.status] ?? 'Status não reconhecido',

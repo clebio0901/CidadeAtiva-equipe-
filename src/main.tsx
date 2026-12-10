@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { createRoot } from 'react-dom/client'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, Radio, TriangleAlert } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, Navigation, Radio, TriangleAlert } from 'lucide-react'
 import { activities, categories, priorities, statuses, type Activity, type Status } from './data'
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
@@ -226,6 +227,12 @@ function Details({ item, live, filter, note, onChange }: {
       setSubmitting(false)
     }
   }
+  const destination = item.coordinates?.join(',') ?? item.routeAddress
+  const routeUrl = destination && 'https://www.google.com/maps/dir/?' + new URLSearchParams({
+    api: '1',
+    destination,
+    dir_action: 'navigate',
+  })
   const locationLabel = item.address || (item.location !== 'Local não informado' ? item.location :
     item.coordinates?.map(coordinate => coordinate.toFixed(5)).join(', ') || 'Local não informado')
   return <>
@@ -248,15 +255,17 @@ function Details({ item, live, filter, note, onChange }: {
           <div className="order-field-wide"><dt>Endereço ou localização</dt><dd>{locationLabel}</dd></div>
           <div className="order-field-wide order-description"><dt>Descrição</dt><dd>{item.description}</dd></div>
         </dl>
-        {item.coordinates && <div className="location-actions">
-          <a className="button demo-link" href={'#/mapa?ocorrencia=' + encodeURIComponent(item.id) + (filter ? '&filtro=' + filter.id : '')}>
-            <MapPin size={17} /> Ver no mapa
+        {routeUrl && <div className="location-actions">
+          <a className="button lime" href={routeUrl}
+            target={Capacitor.isNativePlatform() ? '_self' : '_blank'} rel="noopener noreferrer">
+            <Navigation size={17} aria-hidden="true" /> Traçar rota
           </a>
-          <a className="text-link" target="_blank" rel="noopener noreferrer"
-          href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(item.coordinates.join(','))}>
-          <MapPin size={17} /> Abrir no Google Maps <ArrowUpRight size={15} />
-          </a>
+          {item.coordinates && <a className="button demo-link"
+            href={'#/mapa?ocorrencia=' + encodeURIComponent(item.id) + (filter ? '&filtro=' + filter.id : '')}>
+            <MapPin size={17} aria-hidden="true" /> Ver no mapa
+          </a>}
         </div>}
+        {!routeUrl && <p>Cadastre a localização da OS ou um endereço completo para traçar uma rota.</p>}
       </section>
       <section className="panel detail">
         <h2>Atendimento</h2>
