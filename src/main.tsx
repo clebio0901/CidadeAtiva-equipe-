@@ -5,6 +5,7 @@ import { activities, categories, priorities, statuses, type Activity, type Statu
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
 import { RouteActions } from './RoutePreview'
+import { CompletionPhotoInput } from './CompletionPhotoInput'
 import { AttendanceTiming } from './AttendanceTiming'
 import './styles.css'
 
@@ -79,7 +80,7 @@ const navigation = [
   { path: '/mapa', title: 'Mapa', icon: MapIcon },
 ]
 
-type SavedAttendance = { status: Status; completedAt?: string }
+type SavedAttendance = { status: Status; completedAt?: string; photo?: string; note?: string }
 
 function loadStatuses(): Record<string, SavedAttendance> {
   try {
@@ -90,7 +91,10 @@ function loadStatuses(): Record<string, SavedAttendance> {
       const status = typeof value === 'string' ? value : value?.status
       if (!status || !statuses.includes(status)) return []
       const completedAt = typeof value === 'object' && typeof value?.completedAt === 'string' ? value.completedAt : undefined
-      return [[id, { status, completedAt }]]
+      const record = typeof value === 'object' ? value : null
+      const photo = typeof record?.photo === 'string' && record.photo.startsWith('data:image/jpeg;base64,') ? record.photo : undefined
+      const note = typeof record?.note === 'string' ? record.note : undefined
+      return [[id, { status, completedAt, photo, note }]]
     }))
   } catch {
     return {}
@@ -196,15 +200,18 @@ function formatOpeningDate(value?: string) {
   return `${day}/${month}/${year} às ${hour}:${minute}`
 }
 
-function Details({ item, live, filter, note, onChange }: {
+function Details({ item, live, filter, note, photo, onChange }: {
   item: Activity
   live: boolean
   filter?: DemandFilter
   note?: string
-  onChange: (item: Activity, status: Status, note?: string) => Promise<string>
+  photo?: string
+  onChange: (item: Activity, status: Status, note?: string, photo?: string) => Promise<string>
 }) {
   const [feedback, setFeedback] = useState('')
   const [completionNote, setCompletionNote] = useState('')
+  const [draftPhoto, setDraftPhoto] = useState('')
+  const [preparingPhoto, setPreparingPhoto] = useState(false)
   const [draft, setDraft] = useState<{ status: Status; base: Status } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const status = draft?.base === item.status ? draft.status : item.status
@@ -215,10 +222,13 @@ function Details({ item, live, filter, note, onChange }: {
 
   async function save(next: Status) {
     if (submitting || next === item.status) return
+    const demoCompletion = !live && next === 'Concluída'
+    if (demoCompletion && (!draftPhoto || preparingPhoto)) return
     setSubmitting(true)
     setFeedback('')
     try {
-      setFeedback(await onChange(item, next, !live && next === 'Concluída' ? completionNote.trim() : undefined))
+      setFeedback(await onChange(item, next, demoCompletion ? completionNote.trim() : undefined,
+        demoCompletion ? draftPhoto : undefined))
       setDraft(null)
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'Falha ao salvar o status.')
@@ -263,11 +273,18 @@ function Details({ item, live, filter, note, onChange }: {
           <textarea value={completionNote} onChange={event => setCompletionNote(event.target.value)}
             rows={3} maxLength={500} placeholder="Descreva o que foi feito" disabled={submitting} />
         </label>}
-        {nextStatus && <button type="button" className="button lime" disabled={submitting}
+        {!live && nextStatus === 'Concluída' && <CompletionPhotoInput photo={draftPhoto}
+          onPhoto={setDraftPhoto} onBusy={setPreparingPhoto} disabled={submitting} />}
+        {nextStatus && <button type="button" className="button lime"
+          disabled={submitting || (!live && nextStatus === 'Concluída' && (!draftPhoto || preparingPhoto))}
           onClick={() => void save(nextStatus)}>
           {submitting ? 'Salvando…' : nextStatus === 'Em andamento' ? 'Iniciar atendimento' : 'Concluir atendimento'}
         </button>}
         {item.status === 'Concluída' && <p className="completion-state"><CheckCircle2 size={18} /> Atendimento concluído</p>}
+        {item.status === 'Concluída' && photo && <figure className="completion-photo">
+          <figcaption>Foto da conclusão</figcaption>
+          <img src={photo} alt="Registro fotográfico da conclusão da OS" />
+        </figure>}
         {note && <div><h3>Observação da conclusão</h3><p className="completion-note">{note}</p></div>}
         {editable && <details className="status-options">
           <summary>Outras opções de status</summary>
@@ -326,7 +343,7 @@ function App() {
   const filterId = params.get('filtro')
   const filter = demandFilters.find(option => option.id === filterId)
   const [saved, setSaved] = useState(loadStatuses)
-  const [notes, setNotes] = useState(loadNotes)
+  const [notes] = useState(loadNotes)
   const [searches, setSearches] = useState<Record<string, DemandSearch>>({})
   const searchKey = filter?.id ?? 'todas'
   const search = searches[searchKey] ?? defaultSearch
@@ -370,25 +387,24 @@ function App() {
 
   const mapped = route === '/mapa' ? items.find(item => item.id === params.get('ocorrencia') && item.coordinates) : undefined
 
-  async function updateStatus(item: Activity, status: Status, note?: string) {
+  async function updateStatus(item: Activity, status: Status, note?: string, photo?: string) {
     if (live) return shared.save(item, status)
     const progress: SavedAttendance = {
       status,
       completedAt: status === 'Concluída' ? new Date().toISOString() : undefined,
+      photo,
+      note,
     }
     const next = { ...saved, [item.id]: progress }
-    setSaved(next)
     try {
       localStorage.setItem(storageKey, JSON.stringify(next))
-      if (note !== undefined) {
-        const nextNotes = { ...notes, [item.id]: note }
-        setNotes(nextNotes)
-        localStorage.setItem(notesKey, JSON.stringify(nextNotes))
-      }
-      return 'Status salvo neste dispositivo.'
     } catch {
+      if (status === 'Concluída') throw new Error('Não foi possível salvar a foto neste dispositivo. A OS segue em andamento. Tente novamente.')
+      setSaved(next)
       return 'Status alterado nesta sessão. O armazenamento local está indisponível.'
     }
+    setSaved(next)
+    return 'Status salvo neste dispositivo.'
   }
 
   if (live && !token) return <main className="access-page"><Login onLogin={setSession} onDemo={openDemo} notice={notice} /></main>
@@ -417,7 +433,8 @@ function App() {
     </Suspense>
     <section className="panel"><div className="panel-header"><h2>Todas as ocorrências</h2></div><ActivityList items={items} /></section>
   </>
-  else if (selected) page = <Details key={selected.id} item={selected} live={live} filter={filter} note={live ? undefined : notes[selected.id]} onChange={updateStatus} />
+  else if (selected) page = <Details key={selected.id} item={selected} live={live} filter={filter} note={live ? undefined : saved[selected.id]?.note ?? notes[selected.id]}
+    photo={live ? undefined : saved[selected.id]?.photo} onChange={updateStatus} />
   else page = <header className="page-header"><h1>Página indisponível</h1><a className="text-link" href="#/">Voltar ao painel</a></header>
 
   return <div className="shell">
