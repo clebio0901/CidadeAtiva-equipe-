@@ -282,7 +282,7 @@ function Details({ item, live, filter, note, photo, onChange }: {
         </button>}
         {item.status === 'Concluída' && <p className="completion-state"><CheckCircle2 size={18} /> Atendimento concluído</p>}
         {item.status === 'Concluída' && photo && <figure className="completion-photo">
-          <figcaption>Foto da conclusão</figcaption>
+          <figcaption>Foto da conclusão · salva neste navegador</figcaption>
           <img src={photo} alt="Registro fotográfico da conclusão da OS" />
         </figure>}
         {note && <div><h3>Observação da conclusão</h3><p className="completion-note">{note}</p></div>}

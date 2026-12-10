@@ -47,13 +47,20 @@ export function CompletionPhotoInput({ photo, onPhoto, onBusy, disabled }: {
   }
 
   return <fieldset className="completion-photo" disabled={disabled || busy}>
-    <legend>Foto da conclusão (obrigatória na demonstração)</legend>
+    <legend>Foto da conclusão</legend>
+    <p>Adicione uma foto para concluir a OS de demonstração. Ela fica salva neste navegador.</p>
     <label>Tirar foto<input type="file" accept="image/*" capture="environment"
       onChange={event => { void select(event.target.files?.[0]); event.target.value = '' }} /></label>
     <label>{photo ? 'Substituir foto' : 'Selecionar foto'}<input type="file" accept="image/*"
       onChange={event => { void select(event.target.files?.[0]); event.target.value = '' }} /></label>
     {busy && <p role="status">Preparando foto…</p>}
     {error && <p role="alert">{error}</p>}
-    {photo && <img src={photo} alt="Prévia da foto da conclusão" />}
+    {photo && <>
+      <img src={photo} alt="Prévia da foto da conclusão" />
+      <button type="button" className="button" onClick={() => {
+        onPhoto('')
+        setError('')
+      }}>Remover foto</button>
+    </>}
   </fieldset>
 }
