@@ -303,3 +303,6 @@ select option { background: #192138; color: #f3f5ff; }
 @media (max-width: 420px) {
   .attendance-timing { grid-template-columns: 1fr; }
 }
+
+.route-preview { display: grid; justify-items: start; gap: 8px; }
+.route-preview iframe { display: block; width: 100%; height: clamp(250px, 45vh, 400px); border: 0; border-radius: 12px; }

@@ -5,6 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, CheckCircle2, ChevronRi
 import { activities, categories, priorities, statuses, type Activity, type Status } from './data'
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
+import { RoutePreview } from './RoutePreview'
 import { AttendanceTiming } from './AttendanceTiming'
 import './styles.css'
 
@@ -265,6 +266,7 @@ function Details({ item, live, filter, note, onChange }: {
             <MapPin size={17} aria-hidden="true" /> Ver no mapa
           </a>}
         </div>}
+        {destination && <RoutePreview key={destination} destination={destination} />}
         {!routeUrl && <p>Cadastre a localização da OS ou um endereço completo para traçar uma rota.</p>}
       </section>
       <section className="panel detail">
