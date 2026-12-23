@@ -1,17 +1,14 @@
 import { StrictMode, Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowDown, ArrowLeft, CheckCircle2, ChevronRight, ClipboardList, Clock3, LayoutDashboard, MapPin, Map as MapIcon, TriangleAlert } from 'lucide-react'
-import { activities, categories, priorities, statuses, type Activity, type Status } from './data'
+import { categories, priorities, statuses, type Activity, type Status } from './data'
 import { onlineMode, operationalStatuses, signIn, type Session } from './api'
 import { useSharedOccurrences } from './useSharedOccurrences'
 import { RouteActions } from './RoutePreview'
-import { CompletionPhotoInput } from './CompletionPhotoInput'
 import { AttendanceTiming } from './AttendanceTiming'
 import './styles.css'
 
 const OccurrenceMap = lazy(() => import('./OccurrenceMap'))
-const storageKey = 'cidade-ativa-equipe/status/v1'
-const notesKey = 'cidade-ativa-equipe/observacoes/v1'
 const defaultSearch = { query: '', priority: 'Todas', status: 'Todos' }
 type DemandSearch = typeof defaultSearch
 
@@ -19,17 +16,6 @@ function searchText(text: string) {
   return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('pt-BR')
 }
 
-function loadNotes(): Record<string, string> {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(notesKey) ?? '{}')
-    if (!value || typeof value !== 'object') return {}
-    return Object.fromEntries(Object.entries(value).filter(([id, note]) =>
-      activities.some(item => item.id === id) && typeof note === 'string'))
-  } catch {
-    return {}
-  }
-}
-const demoStatuses: Status[] = ['Pendente', 'Em andamento', 'Concluída']
 const pendingStatuses: Status[] = ['Pendente', 'Em análise', 'Validada', 'Encaminhada']
 const demandFilters = [
   {
@@ -80,27 +66,6 @@ const navigation = [
   { path: '/mapa', title: 'Mapa', icon: MapIcon },
 ]
 
-type SavedAttendance = { status: Status; completedAt?: string; photo?: string; note?: string }
-
-function loadStatuses(): Record<string, SavedAttendance> {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-    if (!saved || typeof saved !== 'object') return {}
-    return Object.fromEntries(activities.flatMap(({ id }) => {
-      const value = (saved as Record<string, Status | SavedAttendance | null>)[id]
-      const status = typeof value === 'string' ? value : value?.status
-      if (!status || !statuses.includes(status)) return []
-      const completedAt = typeof value === 'object' && typeof value?.completedAt === 'string' ? value.completedAt : undefined
-      const record = typeof value === 'object' ? value : null
-      const photo = typeof record?.photo === 'string' && record.photo.startsWith('data:image/jpeg;base64,') ? record.photo : undefined
-      const note = typeof record?.note === 'string' ? record.note : undefined
-      return [[id, { status, completedAt, photo, note }]]
-    }))
-  } catch {
-    return {}
-  }
-}
-
 function Badge({ label }: { label: string }) {
   const variant = ['Urgente', 'Alta', 'Pendente'].includes(label) ? 'warm' :
     ['Em andamento', 'Média'].includes(label) ? 'gold' : 'green'
@@ -125,8 +90,6 @@ function ActivityList({ items, filter }: { items: Activity[]; filter?: DemandFil
   })}</ul> : <p className="empty">Nenhuma ocorrência corresponde aos filtros.</p>
 }
 
-const demoDashboardIds = new Set(['CA-1048', 'CA-1046', 'CA-1028'])
-
 function Dashboard({ assignedItems }: { assignedItems?: Activity[] }) {
   const open = assignedItems?.filter(item => pendingStatuses.includes(item.status) || item.status === 'Em andamento') ?? []
   const next = [...open].sort((a, b) =>
@@ -150,9 +113,8 @@ function Dashboard({ assignedItems }: { assignedItems?: Activity[] }) {
   </>
 }
 
-function Activities({ items, live, filter, search, onSearch }: {
+function Activities({ items, filter, search, onSearch }: {
   items: Activity[]
-  live: boolean
   filter?: DemandFilter
   search: DemandSearch
   onSearch: (value: DemandSearch) => void
@@ -177,10 +139,10 @@ function Activities({ items, live, filter, search, onSearch }: {
         <label className="demand-search">Buscar demandas<input type="search" value={query}
           placeholder="Título, protocolo ou bairro" onChange={event => onSearch({ ...search, query: event.target.value })} /></label>
         <label>Prioridade<select value={priority} onChange={event => onSearch({ ...search, priority: event.target.value })}>
-          {['Todas', ...(live ? priorities : priorities.filter(option => items.some(item => item.priority === option)))].map(option => <option key={option}>{option}</option>)}
+          {['Todas', ...priorities].map(option => <option key={option}>{option}</option>)}
         </select></label>
         <label>Status<select value={status} onChange={event => onSearch({ ...search, status: event.target.value })}>
-          {['Todos', ...(live ? statuses : demoStatuses)].map(option => <option key={option}>{option}</option>)}
+          {['Todos', ...statuses].map(option => <option key={option}>{option}</option>)}
         </select></label>
         {hasSearch && <button type="button" className="button demo-link" onClick={() => onSearch(defaultSearch)}>Limpar busca e seleção</button>}
         <span className="result-count" aria-live="polite"><ArrowDown size={14} /> {filtered.length} de {items.length} ocorrências</span>
@@ -198,35 +160,26 @@ function formatOpeningDate(value?: string) {
   return `${day}/${month}/${year} às ${hour}:${minute}`
 }
 
-function Details({ item, live, filter, note, photo, onChange }: {
+function Details({ item, filter, onChange }: {
   item: Activity
-  live: boolean
   filter?: DemandFilter
-  note?: string
-  photo?: string
-  onChange: (item: Activity, status: Status, note?: string, photo?: string) => Promise<string>
+  onChange: (item: Activity, status: Status) => Promise<string>
 }) {
   const [feedback, setFeedback] = useState('')
-  const [completionNote, setCompletionNote] = useState('')
-  const [draftPhoto, setDraftPhoto] = useState('')
-  const [preparingPhoto, setPreparingPhoto] = useState(false)
   const [draft, setDraft] = useState<{ status: Status; base: Status } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const status = draft?.base === item.status ? draft.status : item.status
-  const options = live ? [...new Set([item.status, ...operationalStatuses])] : demoStatuses
-  const editable = live && !['Concluída', 'Cancelada', 'Status não reconhecido'].includes(item.status)
+  const options = [...new Set([item.status, ...operationalStatuses])]
+  const editable = !['Concluída', 'Cancelada', 'Status não reconhecido'].includes(item.status)
   const nextStatus = pendingStatuses.includes(item.status) ? 'Em andamento' :
     item.status === 'Em andamento' ? 'Concluída' : null
 
   async function save(next: Status) {
     if (submitting || next === item.status) return
-    const demoCompletion = !live && next === 'Concluída'
-    if (demoCompletion && (!draftPhoto || preparingPhoto)) return
     setSubmitting(true)
     setFeedback('')
     try {
-      setFeedback(await onChange(item, next, demoCompletion ? completionNote.trim() : undefined,
-        demoCompletion ? draftPhoto : undefined))
+      setFeedback(await onChange(item, next))
       setDraft(null)
     } catch (error) {
       setFeedback(error instanceof Error ? error.message : 'Falha ao salvar o status.')
@@ -260,30 +213,19 @@ function Details({ item, live, filter, note, photo, onChange }: {
         </dl>
         <RouteActions key={destination} destination={destination}>
           {item.coordinates ? <Suspense fallback={<p role="status">Carregando mapa da ocorrência…</p>}>
-            <OccurrenceMap activities={[item]} focus={item.coordinates} live={live} compact singleOccurrence />
+            <OccurrenceMap activities={[item]} focus={item.coordinates} live compact singleOccurrence />
           </Suspense> : <p>Esta ocorrência está sem coordenadas cadastradas.</p>}
         </RouteActions>
       </section>
       <section className="panel detail">
         <h2>Atendimento</h2>
         <AttendanceTiming item={item} />
-        {!live && nextStatus === 'Concluída' && <label>Observação da conclusão (opcional)
-          <textarea value={completionNote} onChange={event => setCompletionNote(event.target.value)}
-            rows={3} maxLength={500} placeholder="Descreva o que foi feito" disabled={submitting} />
-        </label>}
-        {!live && nextStatus === 'Concluída' && <CompletionPhotoInput photo={draftPhoto}
-          onPhoto={setDraftPhoto} onBusy={setPreparingPhoto} disabled={submitting} />}
         {nextStatus && <button type="button" className="button lime"
-          disabled={submitting || (!live && nextStatus === 'Concluída' && (!draftPhoto || preparingPhoto))}
+          disabled={submitting}
           onClick={() => void save(nextStatus)}>
           {submitting ? 'Salvando…' : nextStatus === 'Em andamento' ? 'Iniciar atendimento' : 'Concluir atendimento'}
         </button>}
         {item.status === 'Concluída' && <p className="completion-state"><CheckCircle2 size={18} /> Atendimento concluído</p>}
-        {item.status === 'Concluída' && photo && <figure className="completion-photo">
-          <figcaption>Foto da conclusão · salva neste navegador</figcaption>
-          <img src={photo} alt="Registro fotográfico da conclusão da OS" />
-        </figure>}
-        {note && <div><h3>Observação da conclusão</h3><p className="completion-note">{note}</p></div>}
         {editable && <details className="status-options">
           <summary>Outras opções de status</summary>
           <form onSubmit={event => { event.preventDefault(); void save(status) }}>
@@ -303,7 +245,7 @@ function Details({ item, live, filter, note, photo, onChange }: {
   </>
 }
 
-function Login({ onLogin, onDemo, notice }: { onLogin: (session: Session) => void; onDemo: () => void; notice: string }) {
+function Login({ onLogin, notice }: { onLogin: (session: Session) => void; notice: string }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   return <form className="panel detail login-panel" onSubmit={async event => {
@@ -327,10 +269,9 @@ function Login({ onLogin, onDemo, notice }: { onLogin: (session: Session) => voi
     <p>Use a conta de trabalho cadastrada pela Administração.</p>
     <label>E-mail de trabalho<input type="email" name="email" autoComplete="username" required /></label>
     <label>Senha<input type="password" name="senha" autoComplete="current-password" required /></label>
-    <button className="button lime" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+    <button className="button lime" disabled={busy || !onlineMode}>{busy ? 'Entrando…' : 'Entrar'}</button>
     {(error || notice) && <p role="status">{error || notice}</p>}
     <small>Se você ainda não tem uma conta, fale com a Administração.</small>
-    <button type="button" className="button demo-link" onClick={onDemo} disabled={busy}>Abrir demonstração</button>
   </form>
 }
 
@@ -340,18 +281,9 @@ function App() {
   const params = new URLSearchParams(query)
   const filterId = params.get('filtro')
   const filter = demandFilters.find(option => option.id === filterId)
-  const [saved, setSaved] = useState(loadStatuses)
-  const [notes] = useState(loadNotes)
   const [searches, setSearches] = useState<Record<string, DemandSearch>>({})
   const searchKey = filter?.id ?? 'todas'
   const search = searches[searchKey] ?? defaultSearch
-  const [demo, setDemo] = useState(!onlineMode)
-  const live = onlineMode && !demo
-
-  function openDemo() {
-    setDemo(true)
-    location.hash = '/'
-  }
   const [session, setSession] = useState<Session | null>(null)
   const token = session?.token ?? null
   const isFieldWorker = session?.role === 'SERVIDOR'
@@ -369,49 +301,19 @@ function App() {
     window.addEventListener('hashchange', onNavigate)
     return () => window.removeEventListener('hashchange', onNavigate)
   }, [])
-  const items = useMemo(() => {
-    const source = live ? shared.items ?? []  : activities.map(item => {
-      const progress = saved[item.id]
-      if (!progress) return item
-      return {
-        ...item,
-        status: progress.status,
-        completedAt: progress.status === 'Concluída' ? progress.completedAt ?? item.completedAt : undefined,
-      }
-    })
-    return [...source].sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority))
-  }, [live, saved, shared.items])
+  const items = useMemo(() => [...(shared.items ?? [])].sort((a, b) =>
+    priorities.indexOf(a.priority) - priorities.indexOf(b.priority)), [shared.items])
   const selected = route.startsWith('/ocorrencia/') ? items.find(item => route === '/ocorrencia/' + item.id) : undefined
 
   const mapped = route === '/mapa' ? items.find(item => item.id === params.get('ocorrencia') && item.coordinates) : undefined
 
-  async function updateStatus(item: Activity, status: Status, note?: string, photo?: string) {
-    if (live) return shared.save(item, status)
-    const progress: SavedAttendance = {
-      status,
-      completedAt: status === 'Concluída' ? new Date().toISOString() : undefined,
-      photo,
-      note,
-    }
-    const next = { ...saved, [item.id]: progress }
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
-    } catch {
-      if (status === 'Concluída') throw new Error('Não foi possível salvar a foto neste dispositivo. A OS segue em andamento. Tente novamente.')
-      setSaved(next)
-      return 'Status alterado nesta sessão. O armazenamento local está indisponível.'
-    }
-    setSaved(next)
-    return 'Status salvo neste dispositivo.'
-  }
-
-  if (live && !token) return <main className="access-page"><Login onLogin={setSession} onDemo={openDemo} notice={notice} /></main>
+  if (!token) return <main className="access-page"><Login onLogin={setSession}
+    notice={onlineMode ? notice : 'O acesso está indisponível. A API ainda não foi configurada.'} /></main>
 
   let page
-  if (isFieldWorker || route === '/') page = <Dashboard
-    assignedItems={live ? undefined : items.filter(item => demoDashboardIds.has(item.id))} />
-  else if (live && !shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
-  else if (route === '/atividades') page = <Activities items={items} live={live} filter={filter} search={search}
+  if (isFieldWorker || route === '/') page = <Dashboard />
+  else if (!shared.items) page = <p className="panel sync-notice" role="status">{shared.message || 'Consultando demandas…'}</p>
+  else if (route === '/atividades') page = <Activities items={items} filter={filter} search={search}
     onSearch={value => setSearches(current => ({ ...current, [searchKey]: value, ...(value === defaultSearch ? { todas: value } : {}) }))} />
   else if (route === '/mapa') page = <>
     {mapped && <div className="panel panel-header">
@@ -419,12 +321,11 @@ function App() {
       <a className="text-link" href={'#/ocorrencia/' + mapped.id + (filter ? '?filtro=' + filter.id : '')}>Voltar à demanda</a>
     </div>}
     <Suspense fallback={<p role="status">Carregando mapa…</p>}>
-      <OccurrenceMap key={mapped?.id ?? "mapa"} activities={items} live={live} focus={mapped?.coordinates ?? undefined} />
+      <OccurrenceMap key={mapped?.id ?? "mapa"} activities={items} live focus={mapped?.coordinates ?? undefined} />
     </Suspense>
     <section className="panel"><div className="panel-header"><h2>Todas as ocorrências</h2></div><ActivityList items={items} /></section>
   </>
-  else if (selected) page = <Details key={selected.id} item={selected} live={live} filter={filter} note={live ? undefined : saved[selected.id]?.note ?? notes[selected.id]}
-    photo={live ? undefined : saved[selected.id]?.photo} onChange={updateStatus} />
+  else if (selected) page = <Details key={selected.id} item={selected} filter={filter} onChange={shared.save} />
   else page = <header className="page-header"><h1>Página indisponível</h1><a className="text-link" href="#/">Voltar ao painel</a></header>
 
   return <div className="shell">
@@ -437,20 +338,17 @@ function App() {
         return <a key={path} href={'#' + path} className={active ? 'active' : undefined}
           aria-current={active ? 'page' : undefined}><Icon size={20} />{title}</a>
       })}</nav>
-      <div className="sidebar-footer"><span>CA</span><div>Equipe de campo<small>{live ? 'Sistema integrado' : 'Ambiente de demonstração'}</small></div></div>
+      <div className="sidebar-footer"><span>CA</span><div>Equipe de campo<small>Sistema integrado</small></div></div>
     </aside>
     <div className="workspace">
       <header className={'topbar' + (onlineMode ? ' topbar-live' : '')}>
         <span>Central de operações</span>
-        {live ? <div className="account-controls">
+        <div className="account-controls">
           {!isFieldWorker && <button className="button" type="button" onClick={() => void shared.refresh()}>Atualizar</button>}
           <button className="button" type="button" onClick={() => { setNotice(''); setSession(null) }}>Sair</button>
-        </div> : <div className="account-controls">
-          <span className="demo"><i /> Dados fictícios</span>
-          {onlineMode && <button className="button" type="button" onClick={() => setDemo(false)}>Sair da demonstração</button>}
-        </div>}
+        </div>
       </header>
-      <main>{live && shared.items && shared.message && <p className="panel sync-notice" role="status">{shared.message}</p>}{page}</main>
+      <main>{shared.items && shared.message && <p className="panel sync-notice" role="status">{shared.message}</p>}{page}</main>
     </div>
   </div>
 }
