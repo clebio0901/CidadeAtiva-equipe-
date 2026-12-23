@@ -258,11 +258,11 @@ function Details({ item, live, filter, note, photo, onChange }: {
           <div className="order-field-wide"><dt>Endereço ou localização</dt><dd>{locationLabel}</dd></div>
           <div className="order-field-wide order-description"><dt>Descrição</dt><dd>{item.description}</dd></div>
         </dl>
-        {item.coordinates ? <Suspense fallback={<p role="status">Carregando mapa da ocorrência…</p>}>
-          <OccurrenceMap activities={[item]} focus={item.coordinates} live={live} compact singleOccurrence />
-        </Suspense> : <p>Mapa indisponível. Esta ocorrência está sem coordenadas cadastradas.</p>}
-        {destination ? <RouteActions key={destination} destination={destination} />
-          : <p>Cadastre a localização da OS ou um endereço completo para traçar uma rota.</p>}
+        <RouteActions key={destination} destination={destination}>
+          {item.coordinates ? <Suspense fallback={<p role="status">Carregando mapa da ocorrência…</p>}>
+            <OccurrenceMap activities={[item]} focus={item.coordinates} live={live} compact singleOccurrence />
+          </Suspense> : <p>Esta ocorrência está sem coordenadas cadastradas.</p>}
+        </RouteActions>
       </section>
       <section className="panel detail">
         <h2>Atendimento</h2>

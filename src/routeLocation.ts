@@ -1,6 +1,7 @@
-export function googleDirections(destination: string, origin: string) {
-  return 'https://www.google.com/maps/dir/?' + new URLSearchParams({
-    api: '1', origin, destination, dir_action: 'navigate',
+export function googleDirectionsEmbed(key: string, destination: string, origin: string) {
+  return 'https://www.google.com/maps/embed/v1/directions?' + new URLSearchParams({
+    key, origin, destination, mode: 'driving', maptype: 'satellite',
+    units: 'metric', language: 'pt-BR', region: 'BR',
   })
 }
 
